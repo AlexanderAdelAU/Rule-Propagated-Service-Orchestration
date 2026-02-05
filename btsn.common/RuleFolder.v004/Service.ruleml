@@ -1,11 +1,11 @@
 <Assert>
 <Rulebase mapClosure="universal">
 <!-- MASTER SERVICE RULE BASE -->
-<!-- Generated: Mon Feb 02 21:28:55 AEST 2026 -->
+<!-- Generated: Thu Feb 05 22:53:57 AEST 2026 -->
 <!-- Version: v004 -->
-<!-- Services: DiagnosisService -->
+<!-- Services: TreatmentService -->
 <!-- This is the SINGLE SOURCE OF TRUTH for service resolution -->
-<!-- Rule files loaded recursively from: C:\DevShare\BTSN_87\BTSN\btsn.common\RuleBase -->
+<!-- Rule files loaded recursively from: C:\DevShare\BTSN_R001\BTSN\btsn.common\RuleBase -->
 
 <!-- Version -->
 <Data><Atom><Rel>Version</Rel><Ind>v004</Ind></Atom></Data>
@@ -202,26 +202,26 @@ This is the rule that governs the list of all services.
 
 <Atom>
     <Rel>serviceName</Rel>
-    <Ind>DiagnosisService</Ind>
-    <Ind>processClinicalDecision</Ind>
-    <Ind>processClinicalDecision</Ind>
+    <Ind>TreatmentService</Ind>
+    <Ind>executeTreatmentPlan</Ind>
+    <Ind>executeTreatmentPlan</Ind>
     <Ind>null</Ind>
     <Ind>null</Ind>
     <Ind>ip0</Ind>
-    <Ind>2104</Ind>
+    <Ind>2106</Ind>
 </Atom>
 
 <!-- ===== END: AUTO-GENERATED serviceName facts ===== -->
 
 <!-- ===== CANONICAL BINDINGS (filtered, hierarchical) ===== -->
 
-<!-- Service directory: DiagnosisService -->
+<!-- Service directory: TreatmentService -->
 
-<!-- BEGIN: DiagnosisService/Diagnosis_CollectorService-CanonicalBindings.ruleml.xml -->
+<!-- BEGIN: TreatmentService/Treatment_CollectorService-CanonicalBindings.ruleml.xml -->
 <!-- Canonical Binding Service and Operation facts -->
 <Atom>
 	<Rel>localDefined</Rel>
-	<Ind>Diagnosis_CollectorService</Ind>
+	<Ind>Treatment_CollectorService</Ind>
 </Atom>
 <Atom>
 	<Rel>canonicalBinding</Rel>
@@ -235,13 +235,13 @@ This is the rule that governs the list of all services.
 	<Ind>token</Ind>  	<!-- This is the attribute returned -->
 	<Ind>token</Ind>	<!-- This input is needed -->
 </Atom>
-<!-- END: DiagnosisService/Diagnosis_CollectorService-CanonicalBindings.ruleml.xml -->
+<!-- END: TreatmentService/Treatment_CollectorService-CanonicalBindings.ruleml.xml -->
 
-<!-- BEGIN: DiagnosisService/Diagnosis_InitializationService-CanonicalBindings.ruleml.xml -->
+<!-- BEGIN: TreatmentService/Treatment_InitializationService-CanonicalBindings.ruleml.xml -->
 <!-- Canonical Binding Service and Operation facts -->
 <Atom>
 	<Rel>localDefined</Rel>
-	<Ind>Diagnosis_InitializationService</Ind>
+	<Ind>Treatment_InitializationService</Ind>
 </Atom>
 <Atom>
 	<Rel>canonicalBinding</Rel>
@@ -249,34 +249,28 @@ This is the rule that governs the list of all services.
 	<Ind>null</Ind>  	<!-- This is the attribute returned -->
 	<Ind>token</Ind>	<!-- This input is needed -->
 </Atom>
-<!-- END: DiagnosisService/Diagnosis_InitializationService-CanonicalBindings.ruleml.xml -->
+<!-- END: TreatmentService/Treatment_InitializationService-CanonicalBindings.ruleml.xml -->
 
-<!-- BEGIN: DiagnosisService/DiagnosisService-CanonicalBindings.ruleml.xml -->
+<!-- BEGIN: TreatmentService/TreatmentService-CanonicalBindings.ruleml.xml -->
 <!-- Canonical Binding Service and Operation facts -->
 <Atom>
 	<Rel>localDefined</Rel>
-	<Ind>DiagnosisService</Ind>
+	<Ind>TreatmentService</Ind>
+</Atom>
+<Atom>
+	<Rel>canonicalBinding</Rel>
+	<Ind>executeTreatmentPlan</Ind>
+	<Ind>treatmentResults</Ind>  				<!-- This is the attribute returned or contributed -->
+	<Ind>diagnosisResults</Ind>			<!-- This is the attribute needed -->
 </Atom>
 
 <Atom>
-    <Rel>canonicalBinding</Rel>
-    <Ind>processClinicalDecision</Ind>
-    <Ind>diagnosisResults</Ind> <!-- This is the attribute returned -->
-    <Ind>cardiologyResults</Ind> <!-- This is the attribute needed -->
+	<Rel>canonicalBinding</Rel>
+	<Ind>executeDirectTreatment</Ind>
+	<Ind>treatmentResults</Ind>  				<!-- This is the attribute returned or contributed -->
+	<Ind>triageResults</Ind>			<!-- This is the attribute needed -->
 </Atom>
-<Atom>
-    <Rel>canonicalBinding</Rel>
-    <Ind>processClinicalDecision</Ind>
-    <Ind>diagnosisResults</Ind> <!-- This is the attribute returned -->
-    <Ind>laboratoryResults</Ind> <!-- This is the attribute needed -->
-</Atom>
-<Atom>
-    <Rel>canonicalBinding</Rel>
-    <Ind>processClinicalDecision</Ind>
-    <Ind>diagnosisResults</Ind> <!-- This is the attribute returned -->
-    <Ind>radiologyResults</Ind> <!-- This is the attribute needed -->
-</Atom>
-<!-- END: DiagnosisService/DiagnosisService-CanonicalBindings.ruleml.xml -->
+<!-- END: TreatmentService/TreatmentService-CanonicalBindings.ruleml.xml -->
 
 </Rulebase>
 </Assert>

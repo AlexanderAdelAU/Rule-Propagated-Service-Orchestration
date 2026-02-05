@@ -11,8 +11,9 @@ the destination service.
 			<Var>condition</Var>
 			<Var>operation</Var>
 			<Var>channel</Var>
-			<Var>link</Var>
+			<Var>ip</Var>
 			<Var>port</Var>
+			<Var>decisionValue</Var>
 		</Atom>
 	</then>
 	<if>
@@ -22,20 +23,51 @@ the destination service.
 				<Var>service</Var>
 				<Var>operation</Var>
 				<Var>condition</Var>
+				<Var>decisionValue</Var>
 			</Atom>
 			<Atom>
-				<Rel>hasOperation</Rel>
+				<Rel>activeService</Rel>
 				<Var>service</Var>
 				<Var>operation</Var>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>port</Var>
 			</Atom>
 			<Atom>
 				<Rel>boundChannel</Rel>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>channel</Var>
 			</Atom>
 		</And>
+	</if>
+</Implies>
+
+<!-- 
+Special rule for TERMINATE - no activeService needed since there's no actual service to call.
+This allows GatewayNode (and other node types) to route to termination without requiring 
+infrastructure configuration. The channel/ip/port are dummy values since ServiceThread
+recognizes TERMINATE:TERMINATE and handles it specially without making any network calls.
+-->
+<Implies>
+	<then>
+		<Atom>
+			<Rel>publishes</Rel>
+			<Ind>TERMINATE</Ind>
+			<Var>condition</Var>
+			<Ind>TERMINATE</Ind>
+			<Ind>local</Ind>
+			<Ind>localhost</Ind>
+			<Ind>0</Ind>
+			<Var>decisionValue</Var>
+		</Atom>
+	</then>
+	<if>
+		<Atom>
+			<Rel>meetsCondition</Rel>
+			<Ind>TERMINATE</Ind>
+			<Ind>TERMINATE</Ind>
+			<Var>condition</Var>
+			<Var>decisionValue</Var>
+		</Atom>
 	</if>
 </Implies>
 
@@ -70,15 +102,15 @@ that the name will is returned and thus avoids the need to parse a list of opera
 
 			</Atom>
 			<Atom>
-				<Rel>hasOperation</Rel>
+				<Rel>activeService</Rel>
 				<Var>service</Var>
 				<Var>operation</Var>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>port</Var>
 			</Atom>
 			<Atom>
 				<Rel>boundChannel</Rel>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>channel</Var>
 			</Atom>
 
@@ -103,15 +135,15 @@ This is the rule that governs the list of all services.
 		<And>
 
 			<Atom>
-				<Rel>hasOperation</Rel>
+				<Rel>activeService</Rel>
 				<Var>service</Var>
 				<Var>operation</Var>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>port</Var>
 			</Atom>
 			<Atom>
 				<Rel>boundChannel</Rel>
-				<Var>link</Var>
+				<Var>ip</Var>
 				<Var>channel</Var>
 			</Atom>
 		</And>
