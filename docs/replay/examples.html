@@ -37,6 +37,11 @@
   a.card { display: flex; flex-direction: column; text-decoration: none; background: var(--card); border: 1px solid var(--line);
            border-radius: 10px; overflow: hidden; transition: border-color .15s, box-shadow .15s, transform .15s; }
   a.card:hover, a.card:focus-visible { border-color: var(--accent); box-shadow: 0 6px 18px rgba(24,34,56,.10); transform: translateY(-2px); outline: none; }
+  .example-with-reference { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .example-with-reference > a.card { flex: 1; }
+  .example-reference { margin: 0 2px; color: var(--muted); font-size: 13px; }
+  .example-reference a { color: var(--ink); text-decoration: underline; }
+  .example-reference a:hover { color: var(--accent); }
   .thumb { height: 190px; border-bottom: 1px solid var(--line); background: #fff; position: relative; }
   .thumb svg { width: 100%; height: 100%; display: block; }
   .play { position: absolute; right: 10px; bottom: 10px; font: 600 12px/1 "IBM Plex Sans", sans-serif; padding: 7px 10px; border-radius: 999px;
@@ -129,7 +134,9 @@ async function fillCard(card, ex) {
       node("p", { class: "intro", text: c.intro }, sec);
       const grid = node("div", { class: "grid" }, sec);
       for (const ex of list) {
-        const card = node("a", { class: "card", href: `index.html?model=${ROOT}${ex.model}&run=${ROOT}${ex.run}` }, grid);
+        const hasReference = ex.id === "philosophers";
+        const parent = hasReference ? node("div", { class: "example-with-reference" }, grid) : grid;
+        const card = node("a", { class: "card", href: `index.html?model=${ROOT}${ex.model}&run=${ROOT}${ex.run}` }, parent);
         const thumb = node("div", { class: "thumb" }, card);
         const svg = document.createElementNS(SVGNS, "svg");
         svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "The " + ex.title + " process");
@@ -150,6 +157,11 @@ async function fillCard(card, ex) {
           });
         }
         node("div", { class: "meta" }, body);
+        // Keep the background reference outside the clickable replay card (no nested links).
+        if (hasReference) {
+          const reference = node("p", { class: "example-reference", text: "Background: " }, parent);
+          node("a", { href: "https://workcraft.org/tutorial/model/dining_philosophers/start", target: "_blank", rel: "noopener noreferrer", text: "Modelling dining philosophers with Petri nets (Workcraft)" }, reference);
+        }
         jobs.push(fillCard(card, ex).catch(err => { body.appendChild(node("p", { class: "error", text: "Could not load: " + err.message })); }));
       }
     }
