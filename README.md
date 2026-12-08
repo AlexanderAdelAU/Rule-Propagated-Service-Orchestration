@@ -10,6 +10,16 @@ The smallest proof is a process with one step. Say an online store relies on a r
 
 Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process ([From one service to distributed workflows](#from-one-service-to-distributed-workflows)).
 
+## See RPSO in action
+
+Explore recorded executions of Petri-net workflows across distributed hosts. Watch tokens propagate through the process model, observe concurrency, routing, synchronisation and service execution — all directly in your browser.
+
+**These are recorded executions of running systems, not simulations.**
+
+**[▶ Browse interactive execution examples](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/examples.html)**
+
+*Getting started · Petri net patterns · Claims and inventory · Credit and lending · Healthcare*
+
 > **Just want to run RPSO without reading all this first?** [Download the Windows release package](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/download/v0.1.0/RPSO-v0.1.0-Windows.zip), extract the ZIP, and double-click `START_RPSO.bat`. The [release page](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/tag/v0.1.0) has a short, five-step first-run tutorial. (Windows with JDK 17 or 21 recommended.)
 
 ## Start with one service
