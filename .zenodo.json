@@ -1,0 +1,43 @@
+{
+  "title": "Rule-Propagated Service Orchestration (RPSO): distributed execution of Petri-net process models without a central engine",
+  "upload_type": "software",
+  "description": "<p>RPSO executes Petri-net process models as live distributed systems, coordinating existing callable services (REST endpoints or Java methods) across hosts with no central orchestration engine. Coordination rules derived from the model are installed on each host; every run is recorded, measured and replayable against the model.</p><p>Project site: <a href=\"https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/\">https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/</a></p>",
+  "creators": [
+    {
+      "name": "Cameron, Alexander",
+      "affiliation": "University of South Australia",
+      "orcid": "0009-0007-2710-2778"
+    }
+  ],
+  "license": "cc-by-nc-4.0",
+  "keywords": [
+    "Petri nets",
+    "service orchestration",
+    "decentralised workflow",
+    "distributed systems",
+    "process models",
+    "BPMN"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "10.1145/2480362.2480711",
+      "relation": "isSupplementTo",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1016/j.scico.2014.06.005",
+      "relation": "isSupplementTo",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
