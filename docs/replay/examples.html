@@ -161,6 +161,8 @@ async function fillCard(card, ex) {
         if (hasReference) {
           const reference = node("p", { class: "example-reference", text: "Background: " }, parent);
           node("a", { href: "https://workcraft.org/tutorial/model/dining_philosophers/start", target: "_blank", rel: "noopener noreferrer", text: "Modelling dining philosophers with Petri nets (Workcraft)" }, reference);
+          const article = node("p", { class: "example-reference", text: "Article: " }, parent);
+          node("a", { href: "../dining-philosophers/", text: "Dining Philosophers, from Petri-net model to distributed execution" }, article);
         }
         jobs.push(fillCard(card, ex).catch(err => { body.appendChild(node("p", { class: "error", text: "Could not load: " + err.message })); }));
       }
