@@ -145,15 +145,23 @@ class ServiceThread implements Runnable {
 	// Key = joinID (base token ID), Value = expected number of inputs
 	private final ConcurrentHashMap<Integer, Integer> joinExpectedCounts = new ConcurrentHashMap<>();
 
-	private String workingRuleBaseVersion = "vzzz";
 
 	private TreeMap<Integer, String> decisionValueCollection = new TreeMap<Integer, String>();
 
 	ConcurrentNavigableMap<Long, Integer> sequenceIDCostMap = new ConcurrentSkipListMap<Long, Integer>();
 
+	/** The rule engine for the current token's version; one per version, see useRuleBase. */
 	private OOjdrewAPI oojdrew = new OOjdrewAPI();
-	public TreeMap<String, String> knowledgeBaseMap = new TreeMap<String, String>();
-	private boolean ruleBaseLoaded = false;
+
+	/** A version's parsed rule base, and the stamp of the Service.ruleml it was parsed from. */
+	private static final class ParsedRuleBase {
+		final OOjdrewAPI engine;
+		final long modified, length;
+		ParsedRuleBase(OOjdrewAPI engine, long modified, long length) {
+			this.engine = engine; this.modified = modified; this.length = length;
+		}
+	}
+	private final Map<String, ParsedRuleBase> ruleBases = new HashMap<>();
 	private boolean monitorIncomingEvents = false;
 
 	protected TreeMap<String, String> headerMap = new TreeMap<String, String>();
@@ -431,7 +439,7 @@ class ServiceThread implements Runnable {
 			sequenceIDJoinWindow.clear();
 			joinExpectedCounts.clear();  // FIX: Clear expected counts map
 			joinContributions.clear();   // FIX: Clear contributions map
-			knowledgeBaseMap.clear();
+			ruleBases.clear();
 			logger.info("ServiceThread shutdown completed");
 		} catch (Exception e) {
 			logger.error("Error clearing ServiceThread data structures", e);
@@ -471,7 +479,6 @@ class ServiceThread implements Runnable {
 				// FIX: Reset per-message state that should NOT persist between messages
 				// These were causing stale values when processing different services/transitions
 				nodeType = null;
-				ruleBaseLoaded = false;  // Force re-query of rule base facts for each message
 				
 				costKey = dataMap.firstKey();
 				jsonAttributes = new jsonLibrary();
@@ -602,39 +609,14 @@ class ServiceThread implements Runnable {
 
 	    sequenceIDJoinWindow.put(joinID, AdjustJoinWindow(joinID, Long.parseLong(attrMap.get("notAfter"))));
 
-	    String ruleBaseLocation = basePath + "/RuleFolder." + ruleBaseVersion + "/" + operationName + "/Service.ruleml";
-	    String knowledgeBase = null;
-
-	    logger.info("DEBUG: Loading rule base for operation: " + operationName);
-	    logger.info("DEBUG: Rule base location: " + ruleBaseLocation);
+	    String ruleBaseLocation = ruleBaseLocation(ruleBaseVersion);
 
 	    try {
-	        if ((workingRuleBaseVersion.equals(ruleBaseVersion))) {
-	            knowledgeBase = knowledgeBaseMap.get(ruleBaseVersion);
-	            logger.info("DEBUG: Using cached knowledge base for version: " + ruleBaseVersion);
-	        } else {
-	            logger.info("DEBUG: Loading fresh knowledge base from: " + ruleBaseLocation);
-	            knowledgeBase = oojdrew.getRuleBaset(ruleBaseLocation);
-
-	            if (knowledgeBase == null || knowledgeBase.isEmpty()) {
-	                logger.error("DEBUG: Knowledge base is null or empty!");
-	                return;
-	            }
-
-	            logger.info("DEBUG: Loaded knowledge base length: " + knowledgeBase.length());
-	            logger.debug("DEBUG: Knowledge base content preview: "
-	                    + knowledgeBase.substring(0, Math.min(500, knowledgeBase.length())));
-
-	            knowledgeBaseMap.put(ruleBaseVersion, knowledgeBase);
-	            workingRuleBaseVersion = ruleBaseVersion;
-	            ruleBaseLoaded = false;
+	        if (!useRuleBase(ruleBaseVersion)) {
+	            logger.error("Rule base for " + operationName + " " + ruleBaseVersion + " is missing or empty: " + ruleBaseLocation);
+	            return;
 	        }
-
-	        if (!ruleBaseLoaded) {
-	            logger.info("DEBUG: Parsing knowledge base...");
-	            oojdrew.parseKnowledgeBase(knowledgeBase, false);
-	            logger.info("DEBUG: Knowledge base parsed successfully");
-
+	            // The rule base is parsed once per version (useRuleBase); these per-token facts are read each time.
 	            getThisNodeType();
 	            getThisServiceOperationParameters(serviceName, operationName);
 	            
@@ -671,8 +653,6 @@ class ServiceThread implements Runnable {
 	            } else {
 	                logger.info("DEBUG: Skipping getNextService for TerminateNode");
 	            }
-	            ruleBaseLoaded = true;
-	        }
 	    } catch (Exception e) {
 	        logger.error("Error loading or parsing knowledge base: " + ruleBaseLocation, e);
 	        return;
@@ -1629,28 +1609,47 @@ class ServiceThread implements Runnable {
 	}
 
 	/**
-	 * Reload knowledge base for fork processing
+	 * Make sure the rule base in use is current before routing. It is re-parsed only if its Service.ruleml has changed
+	 * since it was parsed (a version re-deployed while running); otherwise the parsed rule base is kept.
 	 */
 	void reloadKnowledgeBase() {
-		try {
-			String ruleBaseLocation = basePath + "/RuleFolder." + ruleBaseVersion + "/" + operationName + "/Service.ruleml";
-
-			// Get fresh knowledge base content instead of parsing file path directly
-			String knowledgeBase = oojdrew.getRuleBaset(ruleBaseLocation);
-
-			if (knowledgeBase != null && !knowledgeBase.isEmpty()) {
-				oojdrew.parseKnowledgeBase(knowledgeBase, false);
-				logger.debug("FORK: Reloaded knowledge base successfully");
-			} else {
-				logger.warn("FORK: Knowledge base is null or empty for location: " + ruleBaseLocation);
-			}
-
-		} catch (Exception e) {
-			logger.error("FORK: Failed to reload knowledge base for operation: " + operationName, e);
-
-			// Try to continue with existing parsed knowledge base
-			logger.info("FORK: Continuing with existing parsed knowledge base");
+		if (!useRuleBase(ruleBaseVersion)) {
+			logger.warn("Rule base for " + operationName + " " + ruleBaseVersion + " is missing or empty; continuing with the one parsed");
 		}
+	}
+
+	private String ruleBaseLocation(String version) {
+		return basePath + "/RuleFolder." + version + "/" + operationName + "/Service.ruleml";
+	}
+
+	/**
+	 * Select the rule engine for a version, parsing its Service.ruleml only the first time, or again when the file has
+	 * changed (its modification time or length differs from when it was parsed). Parsing every token cost a full parse
+	 * (about 9 ms for a typical place) under jDREW's JVM-wide lock, and grew its shared symbol table until it was reset.
+	 */
+	boolean useRuleBase(String version) {
+		File file = new File(ruleBaseLocation(version));
+		long modified = file.lastModified(), length = file.length();   // read before the file, so a write during the read shows as a change
+		ParsedRuleBase parsed = ruleBases.get(version);
+		if (parsed != null && parsed.modified == modified && parsed.length == length) {
+			oojdrew = parsed.engine;
+			return true;
+		}
+		OOjdrewAPI engine = newRuleEngine();
+		String knowledgeBase = engine.getRuleBaset(file.getPath());
+		if (knowledgeBase == null || knowledgeBase.isEmpty()) {
+			return false;
+		}
+		engine.parseKnowledgeBase(knowledgeBase, false);
+		ruleBases.put(version, new ParsedRuleBase(engine, modified, length));
+		oojdrew = engine;
+		logger.info("RULES: parsed " + operationName + " " + version + " (" + knowledgeBase.length() + " chars)");
+		return true;
+	}
+
+	/** A new rule engine for one parsed rule base. */
+	OOjdrewAPI newRuleEngine() {
+		return new OOjdrewAPI();
 	}
 
 
