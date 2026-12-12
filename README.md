@@ -8,7 +8,7 @@ Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration ar
 
 RPSO is an orchestration infrastructure. You draw a process, and generic hosts carry it out across machines and organisations with no central engine. Inside RPSO the workflow moves as tokens: each token carries its data from host to host, and the hosts route it by the rules installed from your model. A Place reaches a service through an adapter, which turns the arriving token into the call and the service's answer back into a result and a route. So any service, new or existing, is called as it is, where it already runs: a REST endpoint or a method of a Java class.
 
-The smallest proof is a process with one step. Say an online store relies on a remote Payment Service. Bind its existing REST endpoint to a **Place** in a Petri-net model and connect the transitions that govern it. RPSO then orchestrates every payment through that Place: it makes the call, routes on the service's own answer and records what happened, without changing any of your existing code. That one step is already enough to see what happens when order volumes rise, calls become slow or the service fails.
+The smallest proof is a process with one step. Say an online store relies on a remote Payment Service. Bind its existing REST endpoint to a **Place** in a Petri-net-based model and connect the transitions that govern it. RPSO then orchestrates every payment through that Place: it makes the call, routes on the service's own answer and records what happened, without changing any of your existing code. That one step is already enough to see what happens when order volumes rise, calls become slow or the service fails.
 
 Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process ([From one service to distributed workflows](#from-one-service-to-distributed-workflows)).
 
@@ -74,7 +74,7 @@ The diagram above separates process design, runtime orchestration and analysis, 
 
 Each logical Node is assigned to a host target. A generic [orchestration host](Architecture.md#terms) uses installed rules and canonical bindings to execute the Node and invoke its bound Place Service. Tokens travel directly between hosts, so no central orchestration engine directs each step.
 
-Petri-net transitions define sequencing, guarded routing, concurrency, forks, joins and synchronisation without requiring business services to implement that coordination. Java services can run in-process within their orchestration host; a REST service can run anywhere its endpoint is reachable, in any language.
+RPSO defines its transitions: each is given an explicit control role, and together they provide sequencing, guarded routing, concurrency, forks, joins and synchronisation without requiring business services to implement that coordination. Java services can run in-process within their orchestration host; a REST service can run anywhere its endpoint is reachable, in any language.
 
 How does a drawing become a running system? In this four-Node example, each Node is deployed to its own host target, run by a separate orchestration host:
 
@@ -139,7 +139,7 @@ There isn't one. Deploying a process installs its rules on each host that runs o
 <details>
 <summary><b>How does this relate to BPMN?</b></summary>
 
-RPSO borrows BPMN's control ideas and expresses them as Petri nets: an exclusive gateway becomes a **G** transition that routes on the service's answer, a parallel gateway becomes a fork with a **J** join, a merge that takes whichever path arrives becomes **M**, an end event becomes **T**, and a signal that starts a compensation process becomes ***S***. The Petri net gives each of these an exact meaning, which is what lets a recorded run be checked and replayed against the model. RPSO does not read or write BPMN files; processes are drawn in its own editor.
+RPSO borrows BPMN's control ideas and expresses them as control roles on Petri-net transitions: an exclusive gateway becomes a **G** transition that routes on the service's answer, a parallel gateway becomes a fork with a **J** join, a merge that takes whichever path arrives becomes **M**, an end event becomes **T**, and a signal that starts a compensation process becomes ***S***. The underlying Petri-net semantics give each of these an exact meaning, which is what lets a recorded run be checked and replayed against the model. One difference from a plain Petri net: there, choice arises from conflict between transitions at a place; in RPSO it is made at the gateway transition, from the data the service returns. RPSO does not read or write BPMN files; processes are drawn in its own editor.
 </details>
 
 <details>
