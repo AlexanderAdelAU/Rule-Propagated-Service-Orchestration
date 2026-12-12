@@ -46,6 +46,7 @@ public final class HostRuntimeCheck {
             chunksKeepCharactersWhole();
             unreadablePacketsDoNotStopTheReactor();
             if (args.length > 1) rememberedQueriesMatchJdrew(Files.readString(Path.of(args[1])));
+            ruleNamesStayInTheirFolder();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -197,6 +198,13 @@ public final class HostRuntimeCheck {
         check(cached.rememberedQueries() == queries.size(), "each query collected once: " + cached.rememberedQueries());
         cached.parseKnowledgeBase(ruleBase, false);
         check(cached.rememberedQueries() == 0, "a new parse forgets the answers");
+    }
+
+    static void ruleNamesStayInTheirFolder() {
+        for (String ok : new String[] { "P4_Place", "processToken", "v001", "RadiologyService", "org.btsn.places.Triage", "Loan-Check 2" })
+            check(RuleHandler.isSafeName(ok), "accepted: " + ok);
+        for (String bad : new String[] { null, "", " ", "..", "../../etc", "a/b", "a\\b", "C:x", "v001/../..", "x\u0000y", "p\nq" })
+            check(!RuleHandler.isSafeName(bad), "refused: " + bad);
     }
 
     static boolean throwsNoSuchElement(org.btsn.utils.OOjdrewAPI engine) {

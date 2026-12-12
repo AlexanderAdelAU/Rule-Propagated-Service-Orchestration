@@ -2920,6 +2920,9 @@ public class RuleDeployer {
 		return false;
 	}
 
+	/** The largest UDP payload over IPv4; RuleHandler's receive buffer holds at least this much. */
+	static final int MAX_RULE_MESSAGE = 65507;
+
 	/**
 	 * Robust UDP payload sending
 	 */
@@ -2947,6 +2950,12 @@ public class RuleDeployer {
 	        logPortCalculation(serviceName, operationName, targetPort);
 
 	        byte[] data = payload.getBytes();
+	        // A rule message travels as one UDP datagram and the host reads at most MAX_RULE_MESSAGE bytes:
+	        // anything longer would arrive cut short, the host could not commit, and the deployment would stall.
+	        if (data.length > MAX_RULE_MESSAGE) {
+	            throw new RuleDeployerException("Rule message for " + serviceName + ":" + operationName + " is "
+	                + data.length + " bytes, over the " + MAX_RULE_MESSAGE + "-byte limit of one UDP datagram");
+	        }
 	        DatagramPacket packet = new DatagramPacket(data, data.length, targetAddress, targetPort);
 	        socket.send(packet);
 
