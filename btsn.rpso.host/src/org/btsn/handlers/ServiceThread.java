@@ -1647,9 +1647,9 @@ class ServiceThread implements Runnable {
 		return true;
 	}
 
-	/** A new rule engine for one parsed rule base. */
+	/** A new rule engine for one parsed rule base; it remembers query answers (see CachedRuleBase). */
 	OOjdrewAPI newRuleEngine() {
-		return new OOjdrewAPI();
+		return new CachedRuleBase();
 	}
 
 
