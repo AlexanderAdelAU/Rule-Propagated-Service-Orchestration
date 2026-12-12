@@ -121,10 +121,13 @@ class ServiceThread implements Runnable {
 
 	private EventPublisher eventPublisher;
 	private ChannelPublish publish = new ChannelPublish();
-	private static TreeMap<Integer, String> nextServiceMap = new TreeMap<Integer, String>();
+	// Per-token state is held per ServiceThread: a host runs one ServiceThread per operation, and they run
+	// concurrently, so none of this may be static.
+	private final TreeMap<Integer, String> nextServiceMap = new TreeMap<Integer, String>();
 
 	private TreeMap<Integer, Long> sequenceIDJoinWindow = new TreeMap<Integer, Long>();
-	public static ConcurrentHashMap<Integer, ConcurrentSkipListMap<String, String>> argValPriorityMap = new ConcurrentHashMap<Integer, ConcurrentSkipListMap<String, String>>();
+	// Read by this operation's EventReactor (receive threads) as well as this thread, hence concurrent.
+	final ConcurrentHashMap<Integer, ConcurrentSkipListMap<String, String>> argValPriorityMap = new ConcurrentHashMap<Integer, ConcurrentSkipListMap<String, String>>();
 
 	private static String DECISION_GREATER_THAN = "DECISION_GREATER_THAN";
 	private static String DECISION_LESS_THAN = "DECISION_LESS_THAN";
@@ -132,15 +135,15 @@ class ServiceThread implements Runnable {
 	private static String DECISION_EQUAL_TO = "DECISION_EQUAL_TO";
 	private static String DECISION_TRUE = "DECISION_TRUE";
 	private static String DECISION_FALSE = "DECISION_FALSE";
-	protected static String incomingXMLPayLoad;
-	private static String outgoingXMLPayLoad;
+	protected String incomingXMLPayLoad;
+	private String outgoingXMLPayLoad;
 	protected TreeMap<Long, String> dataMap = new TreeMap<Long, String>();
 	// Track fork contributions for join coordination
-	private static ConcurrentHashMap<Integer, List<JoinContribution>> joinContributions = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Integer, List<JoinContribution>> joinContributions = new ConcurrentHashMap<>();
 	
 	// FIX: Store expected join count PER JOIN, not as instance variable
 	// Key = joinID (base token ID), Value = expected number of inputs
-	private static ConcurrentHashMap<Integer, Integer> joinExpectedCounts = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Integer, Integer> joinExpectedCounts = new ConcurrentHashMap<>();
 
 	private String workingRuleBaseVersion = "vzzz";
 
@@ -278,6 +281,7 @@ class ServiceThread implements Runnable {
 						}
 						public void renamed(int oldId, int newId, String place) { instrumentTokenRenamed(oldId, newId, place); }
 						public void repeated(int tokenId, String place) { instrumentRepeatDiscarded(tokenId, place); }
+						public boolean joinWaitingFor(int tokenId) { return argValPriorityMap.containsKey(mapFromSequenceID(tokenId)); }
 					});
 					thread.start();
 					logger.info("EventReactor started successfully on attempt " + attempt);
@@ -482,7 +486,7 @@ class ServiceThread implements Runnable {
 				// This flag is set by the PREVIOUS service when publishing after a join completion.
 				// EventReactor already used it for priority queue ordering at this hop,
 				// so clear it now to prevent it propagating to subsequent hops.
-				monitorDataMap.remove("completedJoin");
+				clearCompletedJoin(monitorDataMap);
 
 				String payloadAttributeName = attrMap.get("attributeName");
 				String payloadAttributeValue = attrMap.get("attributeValue");
@@ -2847,7 +2851,7 @@ class ServiceThread implements Runnable {
 		outgoingXMLPayLoad = xph.modifyMultipleXMLItems(outgoingXMLPayLoad, "//joinAttribute/*", attrMap);
 
 		monitorDataMap.put("processElapsedTime", Long.toString(System.currentTimeMillis()));
-		monitorDataMap.put("callingService ", serviceName);
+		stampCallingService(monitorDataMap, serviceName);
 
 		outgoingXMLPayLoad = xph.modifyMultipleXMLItems(outgoingXMLPayLoad, "//monitorData/*", monitorDataMap);
 
@@ -3157,6 +3161,20 @@ class ServiceThread implements Runnable {
 		} catch (Exception e) {
 			logger.error("Error calculating timing statistics", e);
 		}
+	}
+
+	/**
+	 * Clear the completed-join priority on arrival. Removing the key is not enough: publishing leaves an XML element
+	 * alone when its key is absent, so the flag would stay true at every later hop. A join completing here sets it
+	 * true again, so only the hop right after a join is prioritised.
+	 */
+	static void clearCompletedJoin(TreeMap<String, String> monitorData) {
+		if (monitorData.containsKey("completedJoin")) monitorData.put("completedJoin", "false");
+	}
+
+	/** Record the place a token leaves. The key must match the element name exactly, or each hop appends a new one. */
+	static void stampCallingService(TreeMap<String, String> monitorData, String place) {
+		monitorData.put("callingService", place);
 	}
 
 	private Integer mapFromSequenceID(Integer sqID) {

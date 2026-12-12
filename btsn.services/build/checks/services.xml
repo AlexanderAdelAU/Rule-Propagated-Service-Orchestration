@@ -94,6 +94,7 @@
             <include name="org/btsn/deployment/CollectionSettleCheck.java"/>
             <include name="org/btsn/handlers/ForkNumberingCheck.java"/>
             <include name="org/btsn/handlers/DuplicateNumberCheck.java"/>
+            <include name="org/btsn/handlers/HostRuntimeCheck.java"/>
             <classpath>
                 <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>
                 <path refid="host.check.dependencies"/>
@@ -109,6 +110,15 @@
         </java>
         <!-- A place never lets one token replace another with the same number: duplicates are renamed, repeats discarded. -->
         <java classname="org.btsn.handlers.DuplicateNumberCheck" fork="true" failonerror="true" dir="../btsn.rpso.host">
+            <classpath>
+                <pathelement location="${target.dir}/host-check/classes"/>
+                <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>
+                <path refid="host.check.dependencies"/>
+            </classpath>
+            <arg file="../btsn.rpso.host/PayLoad/payload.xml"/>
+        </java>
+        <!-- Operations keep their own token state; join priority, payload size, chunking and unreadable packets. -->
+        <java classname="org.btsn.handlers.HostRuntimeCheck" fork="true" failonerror="true" dir="../btsn.rpso.host">
             <classpath>
                 <pathelement location="${target.dir}/host-check/classes"/>
                 <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>

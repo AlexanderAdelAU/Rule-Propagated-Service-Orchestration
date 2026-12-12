@@ -13,6 +13,15 @@ public class Scheduler {
 	public static final long QUEUE_FULL = -3;
 
 	public ArrayList<Long> prioritiseToken(int queueAction, String servicePacket) throws IOException {
+		return prioritiseToken(queueAction, servicePacket, sid -> false);
+	}
+
+	/**
+	 * joinWaiting tells whether this place already holds part of a join for the token's workflow family; such a
+	 * token is still queued when the queue is full, so the join it belongs to can complete.
+	 */
+	public ArrayList<Long> prioritiseToken(int queueAction, String servicePacket,
+			java.util.function.IntPredicate joinWaiting) throws IOException {
 		long costKey = 0;
 
 		ArrayList<Long> returnArgs = new ArrayList<Long>();
@@ -35,7 +44,7 @@ public class Scheduler {
 			int sid = Integer.parseInt(headerMap.get("sequenceId"));
 
 			if (!(queueAction > 0)) {
-				if (!ServiceThread.argValPriorityMap.containsKey(sid)) {
+				if (!joinWaiting.test(sid)) {
 					costKey = QUEUE_FULL;
 					returnArgs.add(costKey);
 					return returnArgs;
