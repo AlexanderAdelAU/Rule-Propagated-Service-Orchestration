@@ -388,7 +388,10 @@ class TransitionHandler {
 
         boolean isMultiMatch = matchingBranchIndices.size() > 1;
         int joinCount = matchingBranchIndices.size();
-        int parentTokenId = serviceThread.getSequenceID();
+        // The fork's parent is the token that entered this place (phaseSequenceID). getSequenceID() is the
+        // workflow base at a single-input place, which would number the children base+1, base+2, ... and
+        // reissue numbers other live tokens of the workflow still hold. After a join both are the survivor.
+        int parentTokenId = serviceThread.getPhaseSequenceID();
         
         // Calculate the BASE parent (workflow base) for genealogy
         int baseParentId = parentTokenId - (parentTokenId % 100);
@@ -594,7 +597,10 @@ class TransitionHandler {
      */
     private void executeGatewayForkByIndices(List<Integer> matchingIndices, String attributeValue, String arcValue) {
         int joinCount = matchingIndices.size();
-        int parentTokenId = serviceThread.getSequenceID();
+        // The fork's parent is the token that entered this place (phaseSequenceID). getSequenceID() is the
+        // workflow base at a single-input place, which would number the children base+1, base+2, ... and
+        // reissue numbers other live tokens of the workflow still hold. After a join both are the survivor.
+        int parentTokenId = serviceThread.getPhaseSequenceID();
         logger.info("GATEWAY-FORK: Parallel split to " + joinCount + " destinations, parent token " + parentTokenId + " [arc=" + arcValue + "]");
 
         ArrayList<String> nextServiceCollection = serviceThread.getNextServiceCollection();
@@ -741,7 +747,10 @@ class TransitionHandler {
         serviceThread.setAttributeValidity(serviceThread.getReturnAttributeName(), val);
 
         int joinCount = allServices.size();
-        int sequenceID = serviceThread.getSequenceID();
+        // The fork's parent is the token that entered this place (phaseSequenceID). getSequenceID() is the
+        // workflow base at a single-input place, which would number the children base+1, base+2, ... and
+        // reissue numbers other live tokens of the workflow still hold. After a join both are the survivor.
+        int sequenceID = serviceThread.getPhaseSequenceID();
         
         // Calculate the BASE parent (workflow base) for genealogy
         // e.g., 1000001 -> 1000000, 1000000 -> 1000000

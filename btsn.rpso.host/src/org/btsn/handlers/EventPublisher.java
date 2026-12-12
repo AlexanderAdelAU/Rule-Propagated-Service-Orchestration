@@ -115,24 +115,20 @@ public class EventPublisher {
 			// Account for the envelope overhead after compression
 			int maxChunkDataSize = calculateMaxChunkDataSize();
 			
-			// Split payload into chunks
-			byte[] payloadBytes = eventPayload.getBytes("UTF-8");
-			int totalChunks = (int) Math.ceil((double) payloadBytes.length / maxChunkDataSize);
-			
-			logger.info("EventPublisher: Splitting payload (" + payloadBytes.length + 
-			           " bytes) into " + totalChunks + " chunks of ~" + maxChunkDataSize + " bytes each");
+			// Split payload into chunks, on character boundaries: each chunk is sent and reassembled as text,
+			// so cutting inside a multi-byte UTF-8 character would corrupt it.
+			java.util.List<String> chunks = splitUtf8(eventPayload, maxChunkDataSize);
+			int totalChunks = chunks.size();
+
+			logger.info("EventPublisher: Splitting payload (" + eventPayload.getBytes("UTF-8").length +
+			           " bytes) into " + totalChunks + " chunks of up to " + maxChunkDataSize + " bytes each");
 			logger.info("EventPublisher: Correlation ID: " + correlationId);
-			
+
 			// Send each chunk
 			for (int chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-				int startPos = chunkIndex * maxChunkDataSize;
-				int endPos = Math.min(startPos + maxChunkDataSize, payloadBytes.length);
-				
-				// Extract chunk data
-				byte[] chunkBytes = new byte[endPos - startPos];
-				System.arraycopy(payloadBytes, startPos, chunkBytes, 0, chunkBytes.length);
-				String chunkData = new String(chunkBytes, "UTF-8");
-				
+				String chunkData = chunks.get(chunkIndex);
+				byte[] chunkBytes = chunkData.getBytes("UTF-8");
+
 				// Build chunk envelope
 				String chunkPayload = buildChunkEnvelope(chunkIndex, totalChunks, correlationId, 
 				                                          chunkData, serviceType, operationName);
@@ -165,6 +161,28 @@ public class EventPublisher {
 		}
 	}
 	
+	/**
+	 * Split text into pieces of at most maxBytes UTF-8 bytes each, never inside a character (or a surrogate pair),
+	 * so that concatenating the pieces gives back the text exactly.
+	 */
+	static java.util.List<String> splitUtf8(String text, int maxBytes) {
+		java.util.List<String> pieces = new java.util.ArrayList<>();
+		int start = 0, bytes = 0, i = 0;
+		while (i < text.length()) {
+			int codePoint = text.codePointAt(i);
+			int width = codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+			if (bytes + width > maxBytes && i > start) {
+				pieces.add(text.substring(start, i));
+				start = i;
+				bytes = 0;
+			}
+			bytes += width;
+			i += Character.charCount(codePoint);
+		}
+		if (start < text.length() || pieces.isEmpty()) pieces.add(text.substring(start));
+		return pieces;
+	}
+
 	/**
 	 * Calculate the maximum size for chunk data
 	 * Must account for: envelope JSON, compression ratio, and wire limit

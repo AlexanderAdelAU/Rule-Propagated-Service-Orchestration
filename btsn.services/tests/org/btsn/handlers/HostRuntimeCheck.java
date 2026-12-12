@@ -1,0 +1,164 @@
+package org.btsn.handlers;
+
+import java.lang.reflect.Modifier;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import org.btsn.utils.XPathHelperCommon;
+
+/**
+ * Host runtime regressions. Run in btsn.rpso.host (the reactor reads ServiceLoaderQueries/loaderSettings.xml) with
+ * the host's PayLoad/payload.xml as argument.
+ *
+ * - Operations on one host keep their per-token state apart (one ServiceThread per operation, run concurrently).
+ * - A full queue still admits a token whose workflow already has part of a join waiting at the place.
+ * - The completed-join priority applies to the hop after a join only, not to every later hop.
+ * - A token's payload does not grow by one callingService element per hop.
+ * - Chunked transfer never cuts a multi-byte character.
+ * - Packets a place cannot read are dropped and reported, and never stop it receiving.
+ */
+public final class HostRuntimeCheck {
+    private static int checks;
+    private static String template;
+    private static final XPathHelperCommon XPH = new XPathHelperCommon();
+
+    public static void main(String[] args) throws Exception {
+        template = Files.readString(Path.of(args[0]));
+        try {
+            perOperationState();
+            queueFullAdmitsJoinPartners();
+            completedJoinIsCleared();
+            callingServiceDoesNotGrow();
+            chunksKeepCharactersWhole();
+            unreadablePacketsDoNotStopTheReactor();
+        } catch (Throwable t) {
+            t.printStackTrace();
+            System.exit(1);
+        }
+        System.out.println("PASS: " + checks + " host runtime checks");
+        System.exit(0);   // the reactor's receive threads would keep the JVM running
+    }
+
+    static void perOperationState() throws Exception {
+        for (String field : new String[] { "nextServiceMap", "argValPriorityMap", "incomingXMLPayLoad",
+                "outgoingXMLPayLoad", "joinContributions", "joinExpectedCounts" }) {
+            int modifiers = ServiceThread.class.getDeclaredField(field).getModifiers();
+            check(!Modifier.isStatic(modifiers), "ServiceThread." + field + " belongs to one operation, not the host");
+        }
+    }
+
+    static void queueFullAdmitsJoinPartners() throws Exception {
+        Scheduler scheduler = new Scheduler();
+        String child = packet(1030002, "{}", false);
+        check(scheduler.prioritiseToken(0, child, sid -> false).get(0) == Scheduler.QUEUE_FULL,
+              "full queue, no join waiting for the workflow: dropped");
+        List<Integer> asked = new ArrayList<>();
+        long admitted = scheduler.prioritiseToken(0, child, sid -> { asked.add(sid); return sid - sid % 100 == 1030000; }).get(0);
+        check(admitted >= 0, "full queue, part of the workflow's join already waiting: admitted");
+        check(asked.contains(1030002), "the check is asked about the arriving token itself");
+        check(scheduler.prioritiseToken(5, child, sid -> false).get(0) >= 0, "queue with room: admitted");
+        check(scheduler.prioritiseToken(5, "<payload/>", sid -> false).isEmpty(), "unreadable packet: no priority");
+    }
+
+    static void completedJoinIsCleared() throws Exception {
+        String arrived = packet(1030001, "{}", true);
+        TreeMap<String, String> monitor = XPH.findMultipleXMLItems(arrived, "//monitorData/*");
+        ServiceThread.clearCompletedJoin(monitor);
+        String published = XPH.modifyMultipleXMLItems(arrived, "//monitorData/*", monitor);
+        check(published.contains("<completedJoin>false</completedJoin>"), "flag cleared before the token moves on");
+        check(!published.contains("<completedJoin>true</completedJoin>"), "no later hop sees the old flag");
+
+        String plain = packet(1030001, "{}", false);
+        TreeMap<String, String> none = XPH.findMultipleXMLItems(plain, "//monitorData/*");
+        ServiceThread.clearCompletedJoin(none);
+        check(!none.containsKey("completedJoin"), "a token that never joined gains no flag");
+    }
+
+    static void callingServiceDoesNotGrow() throws Exception {
+        String payload = packet(1030000, "{}", false);
+        for (int hop = 1; hop <= 6; hop++) {
+            TreeMap<String, String> monitor = XPH.findMultipleXMLItems(payload, "//monitorData/*");
+            ServiceThread.stampCallingService(monitor, "P" + hop + "_Place");
+            payload = XPH.modifyMultipleXMLItems(payload, "//monitorData/*", monitor);
+        }
+        check(payload.split("<callingService>", -1).length - 1 == 1, "one callingService element after six hops");
+        check(payload.contains("<callingService>P6_Place</callingService>"), "it names the last place");
+    }
+
+    static void chunksKeepCharactersWhole() throws Exception {
+        String[] alphabet = { "a", "<", "é", "ü", "€", "中", "😀", "𝄞" };
+        Random random = new Random(7);
+        for (int round = 0; round < 300; round++) {
+            StringBuilder text = new StringBuilder();
+            int length = random.nextInt(5000);
+            for (int i = 0; i < length; i++) text.append(alphabet[random.nextInt(alphabet.length)]);
+            int max = 4 + random.nextInt(8000);
+            List<String> pieces = EventPublisher.splitUtf8(text.toString(), max);
+            check(String.join("", pieces).equals(text.toString()), "pieces join back to the text (round " + round + ")");
+            for (String piece : pieces) {
+                check(piece.getBytes(StandardCharsets.UTF_8).length <= max, "no piece over the limit");
+                check(!piece.contains("�"), "no replacement characters");
+                check(piece.isEmpty() || !Character.isLowSurrogate(piece.charAt(0)), "no piece starts inside a surrogate pair");
+            }
+        }
+        String euros = "€".repeat(20000);
+        check(String.join("", EventPublisher.splitUtf8(euros, 7892)).equals(euros), "three-byte characters at every boundary");
+    }
+
+    static void unreadablePacketsDoNotStopTheReactor() throws Exception {
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        List<String> drops = new ArrayList<>();
+        reactor.setDropHandler((id, place, reason) -> drops.add(id + " " + reason));
+
+        String noLifetime = packet(1040000, "{}", false).replaceAll("<notAfter>\\d+</notAfter>", "<notAfter></notAfter>");
+        reactor.putScheduledToken(noLifetime);
+        check(reactor.getQueueSize() == 0, "a token with no lifetime is not queued");
+        check(drops.size() == 1 && drops.get(0).startsWith("1040000 dropped"), "and is reported as dropped: " + drops);
+
+        // More unreadable packets than the reactor has receive threads (poolSize in loaderSettings.xml), then a token.
+        try (DatagramSocket sender = new DatagramSocket()) {
+            InetAddress here = InetAddress.getLoopbackAddress();
+            for (int i = 0; i < 12; i++) {
+                byte[] junk = (i % 2 == 0 ? "not a token " + i : noLifetime).getBytes(StandardCharsets.UTF_8);
+                sender.send(new DatagramPacket(junk, junk.length, here, port));
+            }
+            Thread.sleep(500);
+            byte[] token = packet(1050000, "{}", false).getBytes(StandardCharsets.UTF_8);
+            sender.send(new DatagramPacket(token, token.length, here, port));
+        }
+        ExecutorService wait = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
+        Future<TreeMap<Long, String>> next = wait.submit(reactor::getScheduledToken);
+        Map<Long, String> got = next.get(10, TimeUnit.SECONDS);
+        check(got.values().iterator().next().contains("<sequenceId>1050000</sequenceId>"),
+              "after twelve unreadable packets the place still receives the next token");
+        reactor.shutdown();
+    }
+
+    static String packet(int id, String data, boolean completedJoin) {
+        String p = template.replace("<sequenceId>0</sequenceId>", "<sequenceId>" + id + "</sequenceId>");
+        p = p.replace("<serviceName>null</serviceName>", "<serviceName>P4_Place</serviceName>");
+        p = p.replace("<attributeValue>0</attributeValue>", "<attributeValue>" + data.replace("\"", "&quot;") + "</attributeValue>");
+        if (completedJoin) p = p.replace("<lostEvents>0</lostEvents>", "<lostEvents>0</lostEvents><completedJoin>true</completedJoin>");
+        return p.replace("<notAfter>0</notAfter>", "<notAfter>" + (System.currentTimeMillis() + 600_000) + "</notAfter>");
+    }
+
+    static void check(boolean condition, String what) {
+        if (!condition) throw new AssertionError(what);
+        checks++;
+    }
+}
