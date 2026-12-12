@@ -1308,7 +1308,7 @@ transition, the place invokes its bound service function, and an output
 transition uses the result to continue or complete the process. The hosts in the
 overview now become a running example.
 
-We present the workflow as a **Petri net**: circular places identify the bound
+We present the workflow as a **Petri-net-based model**: circular places identify the bound
 functions, transition bars coordinate their execution, and arrows show the
 possible routes taken by tokens. We begin with a single Boolean-returning
 service, extend it into a parallel fork-and-join workflow, then give the same

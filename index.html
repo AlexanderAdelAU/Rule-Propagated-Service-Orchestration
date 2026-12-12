@@ -84,7 +84,7 @@
 
   <h2>What it does</h2>
   <ul class="points">
-    <li><b>Binds services you already have</b>A Java class or any REST endpoint becomes a Place in a Petri-net model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
+    <li><b>Binds services you already have</b>A Java class or any REST endpoint becomes a Place in a Petri-net-based model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
     <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host.</li>
     <li><b>BPMN-style control</b>Gateways route on a service's own answer; forks, joins, merges, and signals that start a compensation process.</li>
     <li><b>Several versions at once</b>Versions share the same hosts, each measured separately; where they share a service, the lower version is served first.</li>
@@ -109,7 +109,7 @@
     <dt>Where is the engine?</dt>
     <dd>There isn't one. Deploying a process installs its rules on each host that runs one of its Nodes; each host decides locally and sends tokens straight to the next host.</dd>
     <dt>How does this relate to BPMN?</dt>
-    <dd>RPSO borrows BPMN's control ideas (gateways, parallel forks and joins, merges, end events, signals) and expresses them as Petri nets, which gives each an exact meaning a recorded run can be checked against.</dd>
+    <dd>RPSO borrows BPMN's control ideas (gateways, parallel forks and joins, merges, end events, signals) and expresses them as control roles on Petri-net transitions, which gives each an exact meaning a recorded run can be checked against.</dd>
     <dt>Is it ready for production?</dt>
     <dd>No. RPSO is for research and design: modelling a process, running it across real machines and services, and measuring what happens, before and beside the engine that will run it in production.</dd>
   </dl>
