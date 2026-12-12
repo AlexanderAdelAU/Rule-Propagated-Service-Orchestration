@@ -125,6 +125,7 @@
                 <path refid="host.check.dependencies"/>
             </classpath>
             <arg file="../btsn.rpso.host/PayLoad/payload.xml"/>
+            <arg file="${common.dir}/RuleFolder.v001/Service.ruleml"/>
         </java>
         <!-- Collection ends when Monitor has stored every host's records, not merely when its database is quiet. -->
         <java classname="org.btsn.deployment.CollectionSettleCheck" fork="true" failonerror="true">

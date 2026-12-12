@@ -16,7 +16,9 @@ import org.btsn.utils.XPathHelper;
  */
 public class RuleHandler {
 
-    private static int MAX_WIRE_LENGTH = 8196;
+    // A rule message is one UDP datagram (RuleDeployer refuses any over 65,507 bytes); a smaller buffer cut
+    // large fragments short, so the host could not parse them, never committed, and the deployment stalled.
+    private static int MAX_WIRE_LENGTH = 65535;
     private static String incomingXMLrulePayLoad;
     static String controlFileName = "-ControlNodeRules.ruleml.xml";
     
@@ -177,14 +179,25 @@ public class RuleHandler {
             String commitmentPath = "//rulepayload/header/ruleBaseCommitment/text()";
             String commitmentCount = XPathHelper.findXMLItem(incomingXMLrulePayLoad, commitmentPath);
             
+            // The names become folder and file names: refuse any that could leave the rule folder.
+            for (String name : new String[] { serviceName, operationName, businessServiceName, ruleBaseVersion }) {
+                if (!isSafeName(name)) {
+                    System.err.println("RuleHandler: rule message refused - unsafe or missing name '" + name
+                        + "' (service " + serviceName + ", operation " + operationName + ", version " + ruleBaseVersion + ")");
+                    return;
+                }
+            }
+
             String path = new File("").getAbsolutePath();
             String rulePath = path + "/RuleFolder." + ruleBaseVersion;
             String operationRulePath = rulePath + "/" + operationName;
 
             String ruleFileName = serviceName + controlFileName;
             if (!CreateDirectory.createDirectory(operationRulePath)) {
-                System.err.println("RuleHandler: Unable to create rule directory" + operationRulePath);
-                System.exit(1);
+                // Not fatal for the host: no commitment is sent, so the deployer reports the failure.
+                System.err.println("RuleHandler: Unable to create rule directory " + operationRulePath
+                    + " - rules not installed, no commitment sent");
+                return;
             }
             CreateFile.createFile(operationRulePath + "/" + ruleFileName);
             xmlPath = "//rulepayload/rulefiledata/data/text()";
@@ -208,9 +221,10 @@ public class RuleHandler {
             	    "<operationName>" + operationName + "</operationName>" +
             	    "</targetservice>" +
             	    "</rulepayload>";
-            sendCommitment(commitmentMessage);
-
+            // Register the version before committing: the deployer fires tokens as soon as every host has
+            // committed, and a token arriving before registration would be dropped as an unknown version.
             ServiceLoader.setRuleVersion(ruleBaseVersion, true);
+            sendCommitment(commitmentMessage);
             
         } catch (Exception e) {
             System.err.println("Error processing rule message: " + e.getMessage());
@@ -218,6 +232,15 @@ public class RuleHandler {
         }
     }
     
+    /** A name that is safe as one folder or file name: present, no path separators, no "..", no control characters. */
+    static boolean isSafeName(String name) {
+        if (name == null || name.trim().isEmpty() || name.contains("..")) return false;
+        for (char c : name.toCharArray()) {
+            if (c < 0x20 || c == '/' || c == '\\' || c == ':' || c == 0x7f) return false;
+        }
+        return true;
+    }
+
     /**
      * Send commitment back to the originating machine
      * Always uses version-based port (35000 + version number)
