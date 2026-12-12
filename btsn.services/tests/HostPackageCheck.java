@@ -218,9 +218,17 @@ public final class HostPackageCheck {
         }
     }
     private static void delete(Path folder) throws Exception {
-        if (!Files.exists(folder)) return;
-        try (Stream<Path> files = Files.walk(folder)) {
-            for (Path f : (Iterable<Path>)files.sorted(java.util.Comparator.reverseOrder())::iterator) Files.deleteIfExists(f);
+        // A host that is still stopping removes its own marker files (such as P1_v001.running), so a
+        // file can vanish while the folder is walked; walk again until nothing is left to remove.
+        for (int attempt = 1; Files.exists(folder); attempt++) {
+            try (Stream<Path> files = Files.walk(folder)) {
+                for (Path f : (Iterable<Path>)files.sorted(java.util.Comparator.reverseOrder())::iterator) Files.deleteIfExists(f);
+            } catch (java.io.UncheckedIOException | java.nio.file.NoSuchFileException e) {
+                boolean vanished = e instanceof java.nio.file.NoSuchFileException
+                        || e.getCause() instanceof java.nio.file.NoSuchFileException;
+                if (!vanished || attempt >= 5) throw e;
+                Thread.sleep(200);
+            }
         }
     }
     private static void check(boolean ok, String message) {
