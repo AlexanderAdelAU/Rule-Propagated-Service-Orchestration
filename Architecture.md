@@ -49,7 +49,7 @@ flowchart TB
 | **Process model** | **Node (logical)** | The orchestration unit **T_in → Place → T_out**: the Place and its associated incoming and outgoing transition behaviour. It is a conceptual grouping within the process model, not a separate running program |
 | | **Place** | A Petri-net Place, representing a processing step bound to a Place Service operation; for example Triage |
 | | **Transition** | The T_in behaviour collects inputs; T_out determines propagation. These are transitions in the Petri-net sense, each given an explicit control role, not separately deployed services; grouping them with a Place does not require exclusive ownership of a transition |
-| | **Control role** | What a transition does: edge, gateway, fork, join, merge, terminate or signal. In a plain Petri net these behaviours emerge from the structure of the net; RPSO defines them on the transition, and choice is made at a gateway transition from the data the service returns, rather than by conflict between transitions at a place. The editor currently calls this the transition's **Node Type**, a legacy UI name distinct from the logical Node |
+| | **Control role** | What a transition does: edge, gateway, fork, join, merge, terminate or signal. In a plain Petri net these behaviours emerge from the structure of the net; RPSO defines them on the transition. A plain net's choice is a conflict: several transitions compete for one token and which fires is non-deterministic. RPSO has no such conflict: each token is addressed to its next service, and at a gateway the route is chosen by the data the service returns. The editor currently calls this the transition's **Node Type**, a legacy UI name distinct from the logical Node |
 | **Deployment** | **Host target** (also called *node* in existing configuration) | The runtime destination `P1`, `P2`, … to which a logical Node's service operation is assigned. The infrastructure definition supplies its channel, network address and ports |
 | **Execution** | **Machine** | A physical or virtual computer. One machine can run several orchestration hosts |
 | | **Orchestration host** | A running instance of the same generic program, identified by its host target. It executes installed rules, handles tokens and invokes Place Services; it contains no process-specific business logic of its own |
@@ -142,9 +142,12 @@ flowchart TB
 
 - **Receiving a token.** `EventReactor` listens on the operation's token socket. It
   decompresses each message (GZIP) and reassembles messages that were split into chunks.
-- **Queueing.** `Scheduler` drops a token whose lifetime (`notAfter`) has passed, or that
-  arrives at a full queue, and reports it. Otherwise it orders the queue by token number,
-  so lower versions are served first: the static priority between versions.
+- **Queueing.** `Scheduler` drops a token whose lifetime (`notAfter`) has passed, and reports it.
+  At a full queue it drops and reports an arriving token too, unless part of a join for that
+  token's workflow is already waiting at the operation, so the join can still complete. Otherwise
+  it orders the queue by token number, so lower versions are served first: the static priority
+  between versions. A token that has just left a completed join is served ahead of the others at
+  the next operation only, so a workflow that has synchronised is not held behind new arrivals.
 - **T_in.** The orchestration thread buffers the token. At a join it holds the inputs, keyed by
   workflow and version, until every input named by the operation's canonical binding has
   arrived.
@@ -271,6 +274,7 @@ sequenceDiagram
 
 - **Queue (1–3).** Tokens arrive over UDP. The scheduler drops a token whose lifetime has passed and
   serves the rest lowest token number first, so an earlier version has priority over a later one.
+  A token arriving straight from a completed join goes ahead of the rest at that hop.
 - **T_in (4–5).** The orchestration thread buffers the token. At a join it holds the inputs until every
   input named by the operation's canonical binding has arrived for that workflow and version.
 - **P (6–7).** The Place Service is called with the bound inputs and returns its result: the attribute it
