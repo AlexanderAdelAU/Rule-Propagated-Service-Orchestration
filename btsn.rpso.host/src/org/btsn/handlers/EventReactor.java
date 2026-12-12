@@ -323,6 +323,10 @@ public class EventReactor extends Thread {
 	            if (running) {
 	                logger.log(Level.WARNING, "EventReactor: Error in receive loop", ex);
 	            }
+	        } catch (RuntimeException ex) {
+	            // One packet that cannot be processed must not end this receive thread: with every pool
+	            // thread gone, the place would stop receiving tokens altogether.
+	            logger.log(Level.WARNING, "EventReactor: Dropped a packet that could not be processed", ex);
 	        }
 	    }
 	}
@@ -619,6 +623,8 @@ public class EventReactor extends Thread {
 		void renamed(int oldId, int newId, String place);
 		/** A token was delivered a second time; the copy was discarded. */
 		void repeated(int tokenId, String place);
+		/** Whether this place already holds part of a join for the token's workflow family. */
+		default boolean joinWaitingFor(int tokenId) { return false; }
 	}
 	private volatile TokenNumberListener tokenNumberListener;
 	public void setTokenNumberListener(TokenNumberListener listener) { this.tokenNumberListener = listener; }
@@ -650,7 +656,8 @@ public class EventReactor extends Thread {
 		ArrayList<Long> pArgs = null;
 		
 		try {
-			pArgs = s2.prioritiseToken(queueAction, servicePacket);
+			TokenNumberListener joins = tokenNumberListener;
+			pArgs = s2.prioritiseToken(queueAction, servicePacket, sid -> joins != null && joins.joinWaitingFor(sid));
 			
 			// === ADD POST-SCHEDULER DEBUG ===
 			//System.out.println("=== POST-SCHEDULER DEBUG ===");
@@ -672,6 +679,13 @@ public class EventReactor extends Thread {
 		TreeMap<String, String> serviceMap = new TreeMap<String, String>();
 		TreeMap<String, String> monitorDataMap = new TreeMap<String, String>();
 		
+		// The Scheduler returns no priority when it cannot read the packet (no sequenceId or notAfter, say).
+		if (pArgs == null || pArgs.isEmpty()) {
+			lostEvents++;
+			System.err.println("Discarded number of events: " + lostEvents + " (unreadable token)");
+			reportDrop(servicePacket, "dropped: the place could not read the token (no sequenceId or notAfter)");
+			return;
+		}
 		if (pArgs.get(0) == Scheduler.EXPIRED) {
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents + " (token expired)");
