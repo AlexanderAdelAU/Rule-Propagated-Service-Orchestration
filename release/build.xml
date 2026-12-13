@@ -7,7 +7,7 @@
         An Ant installation is needed to build the ZIP itself from source.
     </description>
 
-    <property name="release.version" value="0.1.0"/>
+    <property name="release.version" value="0.1.3"/>
     <property name="release.name" value="RPSO-v${release.version}"/>
     <property name="release.output" location="release/dist"/>
     <property name="release.archive" location="${release.output}/${release.name}-Windows.zip"/>

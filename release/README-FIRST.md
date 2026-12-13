@@ -1,4 +1,4 @@
-# RPSO v0.1.0 — first run (Windows)
+# RPSO v0.1.3 — first run (Windows)
 
 This experimental distribution contains the Process Editor, the shared RPSO
 orchestration hosts, Monitor, event generators, service libraries, project
