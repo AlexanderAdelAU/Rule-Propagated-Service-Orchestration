@@ -40,7 +40,8 @@ public class ServiceLoader {
     private static String buildVersion = null;  // Must be explicitly provided via command line
     private static String serviceFilter = null; // NEW: If set, only load services matching this name
     private static String node = null; // -node P7: this process is node P7 and runs that node's three services
-    private static final List<String> VALID_RULE_SET = new ArrayList<>();
+    // Written by each operation's RuleHandler thread and read by every ServiceThread, so it must be thread-safe.
+    private static final java.util.Set<String> VALID_RULE_SET = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public static final Logger logger = Logger.getLogger(ServiceLoader.class);
 
     private static final String SERVICE_LOADER_QUERIES_DIRECTORY = "ServiceLoaderQueries";

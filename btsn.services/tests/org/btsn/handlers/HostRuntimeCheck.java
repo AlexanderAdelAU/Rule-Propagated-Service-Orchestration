@@ -29,6 +29,7 @@ import org.btsn.utils.XPathHelperCommon;
  * - A token's payload does not grow by one callingService element per hop.
  * - Chunked transfer never cuts a multi-byte character.
  * - Packets a place cannot read are dropped and reported, and never stop it receiving.
+ * - A remembered rule query answers exactly as jDREW does (second argument: a Service.ruleml to query).
  */
 public final class HostRuntimeCheck {
     private static int checks;
@@ -44,6 +45,8 @@ public final class HostRuntimeCheck {
             callingServiceDoesNotGrow();
             chunksKeepCharactersWhole();
             unreadablePacketsDoNotStopTheReactor();
+            if (args.length > 1) rememberedQueriesMatchJdrew(Files.readString(Path.of(args[1])));
+            ruleNamesStayInTheirFolder();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -147,6 +150,65 @@ public final class HostRuntimeCheck {
         check(got.values().iterator().next().contains("<sequenceId>1050000</sequenceId>"),
               "after twelve unreadable packets the place still receives the next token");
         reactor.shutdown();
+    }
+
+    static void rememberedQueriesMatchJdrew(String ruleBase) {
+        org.btsn.utils.OOjdrewAPI live = new org.btsn.utils.OOjdrewAPI();
+        CachedRuleBase cached = new CachedRuleBase();
+        live.parseKnowledgeBase(ruleBase, false);
+        cached.parseKnowledgeBase(ruleBase, false);
+        List<String> queries = new ArrayList<>(List.of(
+            "<Query><Atom><Rel>Version</Rel><Var>v</Var></Atom></Query>",
+            "<Query><Atom><Rel>canonicalBinding</Rel><Var>op</Var><Var>ret</Var><Var>in</Var></Atom></Query>",
+            "<Query><Atom><Rel>activeService</Rel><Var>s</Var><Var>op</Var><Var>channelId</Var><Var>port</Var></Atom></Query>",
+            "<Query><Atom><Rel>boundChannel</Rel><Var>c</Var><Var>address</Var></Atom></Query>",
+            "<Query><Atom><Rel>serviceName</Rel><Var>s</Var><Var>op</Var><Var>a</Var><Var>in</Var><Var>c</Var><Var>p</Var></Atom></Query>",
+            "<Query><Atom><Rel>publishes</Rel><Var>s</Var><Var>c</Var><Var>op</Var><Var>ch</Var><Var>l</Var><Var>p</Var><Var>d</Var></Atom></Query>",
+            "<Query><Atom><Rel>NodeType</Rel><Var>nodeType</Var></Atom></Query>",
+            "<Query><Atom><Rel>noSuchRelation</Rel><Var>x</Var></Atom></Query>",
+            "<Query><Atom><Rel>broken"));
+        // Queries with constants taken from the rule base, as the host builds them.
+        live.issueRuleMLQuery(queries.get(2));
+        if (live.rowsReturned > 0) {
+            Map<String, Object> first = new TreeMap<>();
+            for (int i = 0; i < live.rowsReturned; i++) first.put(String.valueOf(live.rowData[i][0]), live.rowData[i][1]);
+            queries.add("<Query><Atom><Rel>activeService</Rel><Ind>" + first.get("?s") + "</Ind><Ind>" + first.get("?op")
+                + "</Ind><Var>channelId</Var><Var>port</Var></Atom></Query>");
+            queries.add("<Query><Atom><Rel>boundChannel</Rel><Ind>" + first.get("?channelId") + "</Ind><Var>address</Var></Atom></Query>");
+        }
+        int solutions = 0;
+        for (int round = 0; round < 3; round++) {
+            for (String q : queries) {
+                live.issueRuleMLQuery(q);
+                cached.issueRuleMLQuery(q);
+                while (true) {
+                    check(live.rowsReturned == cached.rowsReturned && live.hasNext == cached.hasNext, "same solution shape: " + q);
+                    for (int i = 0; i < live.rowsReturned; i++)
+                        check(String.valueOf(live.rowData[i][0]).equals(String.valueOf(cached.rowData[i][0]))
+                            && String.valueOf(live.rowData[i][1]).equals(String.valueOf(cached.rowData[i][1])), "same bindings: " + q);
+                    solutions++;
+                    if (!live.hasNext) break;
+                    live.nextSolution();
+                    cached.nextSolution();
+                }
+                check(throwsNoSuchElement(cached), "no solution past the last: " + q);
+            }
+        }
+        check(solutions > queries.size() * 3, "the queries have several solutions between them (" + solutions + ")");
+        check(cached.rememberedQueries() == queries.size(), "each query collected once: " + cached.rememberedQueries());
+        cached.parseKnowledgeBase(ruleBase, false);
+        check(cached.rememberedQueries() == 0, "a new parse forgets the answers");
+    }
+
+    static void ruleNamesStayInTheirFolder() {
+        for (String ok : new String[] { "P4_Place", "processToken", "v001", "RadiologyService", "org.btsn.places.Triage", "Loan-Check 2" })
+            check(RuleHandler.isSafeName(ok), "accepted: " + ok);
+        for (String bad : new String[] { null, "", " ", "..", "../../etc", "a/b", "a\\b", "C:x", "v001/../..", "x\u0000y", "p\nq" })
+            check(!RuleHandler.isSafeName(bad), "refused: " + bad);
+    }
+
+    static boolean throwsNoSuchElement(org.btsn.utils.OOjdrewAPI engine) {
+        try { engine.nextSolution(); return false; } catch (java.util.NoSuchElementException e) { return true; }
     }
 
     static String packet(int id, String data, boolean completedJoin) {
