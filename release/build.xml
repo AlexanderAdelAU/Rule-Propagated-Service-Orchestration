@@ -58,6 +58,7 @@
                 <exclude name=".git/**"/>
                 <exclude name=".github/**"/>
                 <exclude name=".gitignore"/>
+                <exclude name=".claude/**"/>
                 <exclude name="release/dist/**"/>
                 <exclude name="release/README-FIRST.md"/>
                 <exclude name="btsn.workflowEditor/build/**"/>
