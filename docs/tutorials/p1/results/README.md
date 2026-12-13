@@ -9,7 +9,7 @@ editor and uses this run as its reference.
 
 | Setting or measurement | Value |
 |---|---|
-| Runtime source | `97b9b5e2c81ec80aa77a7dbfc2b4cd6e4583a507` (the P1 tutorial launcher on the shared process runtime) |
+| Runtime source | `33293d74ceda8570048b114c72297af9b402fefe` (the P1 tutorial launcher on the shared process runtime) |
 | Configuration | `P1_Tutorial_LocalDeployment.json`: the shared `SingleHost.json` infrastructure with every host on `127.0.0.1`, and the P1 service deployment |
 | Java / Ant | OpenJDK 21.0.12 / Apache Ant 1.10.15 |
 | Workflow | `petrinet/Workflow/P1_Tutorial_Workflow` |

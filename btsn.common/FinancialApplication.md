@@ -2,7 +2,7 @@
 
 This document identifies the authoritative Financial application artifacts for the
 `invocation-boundary-resolver` branch, which starts from the verified
-`4b8a2d01` recovery baseline. It is descriptive only; no runtime component reads
+`adcbc3e5` recovery baseline. It is descriptive only; no runtime component reads
 this file.
 
 ## Active business workflows

@@ -1,7 +1,7 @@
 # Invocation boundary resolver
 
 This candidate starts at the verified Financial recovery baseline
-`4b8a2d01d0e1e5cf1e585d0b79f2a7e9228688cc`.
+`adcbc3e5e1c75ed008ae133b35607d98f9ddf96d`.
 
 The orchestration agent continues to select the service, operation, inputs and
 return attribute from its rulebase. Immediately before reflection, `ServiceHelper`
@@ -40,7 +40,7 @@ not change the resolver's existing lifecycle or metadata-loading behaviour.
 
 ## Scope and verification
 
-The resolver was introduced in `47ecac4` through the new common resolver and
+The resolver was introduced in `a6a29e3` through the new common resolver and
 identical small changes in the six P1–P6 `ServiceHelper.java` copies. Its live
 Stage-5 run completed v001 15/15 and v002 40/40 with structural and temporal
 results `[OK]`. The analyzer retained five P1 start-order inversion observations.
@@ -62,7 +62,7 @@ also remain unchanged in common; the host code refers to none of them.
 Every `ServiceThread.java`, all other existing infrastructure handlers, Monitor
 source code, business implementations, workflow definitions and existing
 deployment definitions remain byte-for-byte unchanged from the accepted cleanup.
-Resolver and helper code are unchanged from `47ecac4`. P1–P6 build files now
+Resolver and helper code are unchanged from `a6a29e3`. P1–P6 build files now
 import the same generic Ant host build. The Stage-5 launcher builds and uses
 independent service and infrastructure JARs instead of Eclipse `bin` directories.
 See `../btsn.services/README.md` for the build and deployment contract.
@@ -110,7 +110,7 @@ also be repeated with the new launcher classpaths.
 The frozen infrastructure check is:
 
 ```sh
-git diff 4b8a2d01 -- ':(glob)**/ServiceThread.java'
+git diff adcbc3e5 -- ':(glob)**/ServiceThread.java'
 ```
 
 It must produce no output.
