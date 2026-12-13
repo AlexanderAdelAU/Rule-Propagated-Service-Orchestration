@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Cameron
     given-names: Alexander
-doi: 10.5281/zenodo.24463352
+doi: 10.5281/zenodo.24463351
 repository-code: "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration"
 url: "https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/"
 abstract: >-

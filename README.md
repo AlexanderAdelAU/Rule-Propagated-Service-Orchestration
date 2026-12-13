@@ -1,6 +1,6 @@
 # Rule-Propagated Service Orchestration (RPSO)
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24463352.svg)](https://doi.org/10.5281/zenodo.24463352)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24463351.svg)](https://doi.org/10.5281/zenodo.24463351)
 
 Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine.
 
