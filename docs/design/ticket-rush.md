@@ -12,10 +12,20 @@ Status: draft for discussion. No runtime code is written until the open question
 
 ## Why RPSO (the attribution)
 
-- The model is what runs: coordination exists only as rules derived from the model, so properties proved on the model hold in the deployment.
-- Small, fixed set of control roles: the generic host's token handling is verified once and every model inherits it.
-- Ownership by possession: whoever holds seat 17's token holds seat 17; each fact has exactly one writer.
-- Runs are recorded in the model's terms: every seat can be audited by token number.
+- **Follows from the architecture:**
+  - The model is what runs: coordination exists only as rules derived from the model, so there is no hand-written coordination code for a proof to miss.
+  - Small, fixed set of control roles: the generic host's token handling can be verified once and every model inherits it.
+  - Ownership by possession: whoever holds seat 17's token holds seat 17; each fact has exactly one writer.
+  - Runs are recorded in the model's terms: every seat can be audited by token number.
+- **Does not come from RPSO:**
+  - The invariant (supply + held + sold = N): Petri-net theory; it holds for any faithful implementation of the model.
+  - Leases and timeouts: standard techniques.
+  - Timeout routes and the pool join: extensions added here; once added, they inherit the transfer property like every other role.
+- **The claim rests on three obligations:**
+  - each control role defined as a Petri-net pattern;
+  - rule generation shown to preserve the model;
+  - the generic host shown to conserve tokens.
+- **Wording until the obligations are met:** "RPSO is designed so that properties proved on the model hold in the running distributed system." Not "categorically".
 
 ## What the runtime does today
 
@@ -48,11 +58,11 @@ Status: draft for discussion. No runtime code is written until the open question
 
 - An arc from a T_in marked "on timeout" (dashed, clock symbol in the editor), compiled into the rules like a guarded route.
 - No timeout arc: the current behaviour stays (drop and report).
-- **Active timer:** a sweep on each host fires expiry even when no other token arrives. Lazy expiry cannot route the last token of a run.
+- **Expiry stays lazy for now** (decided): a waiting token is checked when another token arrives. Consequence: the last tokens of a run take their timeout route only when something else arrives; the Count falls back to the last lease deadline in that case. An active sweep can be added later.
 - **A timed-out join sends one token** carrying the inputs that did arrive plus the names of the missing ones.
 - **Recording:** a TIMEOUT event per token, so the analysis counts timeouts as outcomes, not losses.
 - **Retry guard:** a timeout route back to the same Node needs a retry count or a fresh lifetime rule.
-- Candidate implementation: build on the dormant `Expired` dispatch.
+- Implementation: build on the dormant `Expired` dispatch (decided).
 
 ## Feature 2: pool join
 
@@ -78,6 +88,7 @@ Status: draft for discussion. No runtime code is written until the open question
 ## Leases and clocks
 
 - `notAfter` is set on one host's clock and checked on another's, so clock drift already matters today.
+- **Assumption (decided):** hosts are internet-connected and kept in time by NTP, so drift is small (typically milliseconds). The margin stays in the design and in the TLA+ bound, but can be small; the clock-alignment analysis checks the assumption in each run.
 - Re-issuing a seat that looks lost is safe only after its lease deadline plus a margin larger than the drift.
 - The clock-alignment analysis measures the drift in each run, so a run can show the margin held.
 
@@ -104,11 +115,15 @@ Status: draft for discussion. No runtime code is written until the open question
 5. Seat audit and the Count process.
 6. Ticket-rush model, launcher, recorded runs and the article.
 
+## Decisions
+
+- Join expiry stays lazy for now.
+- Hosts are NTP-synchronised; a small drift margin is enough, checked per run.
+- Timeout routes build on the dormant `Expired` role.
+
 ## Open questions for Alex
 
-- Timeout routes: an "on timeout" arc, or reuse and extend the dormant `Expired` role?
 - Should a timed-out join send one token with the partial inputs, or each waiting token on its own?
-- Sweep interval for the active timer?
 - Pool join: a new role name, or a setting on the existing join?
 - How to mark resource tokens: on the generator or on the arcs?
 - Lease length and drift margin: per model, or per generator?
