@@ -1,0 +1,494 @@
+{
+  "processType": "PetriNet",
+  "serviceDeployment": "ServiceDeploymentFolder/petrinet/Ticket_Rush.json",
+  "elements": [
+    {
+      "id": "BUYERS",
+      "type": "EVENT_GENERATOR",
+      "x": 40,
+      "y": 250,
+      "width": 24,
+      "height": 60,
+      "label": "BUYERS",
+      "rotation": 0.0,
+      "generator_rate": "1000",
+      "token_version": "v002"
+    },
+    {
+      "id": "T_in_P1",
+      "type": "TRANSITION",
+      "x": 120,
+      "y": 250,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P1",
+      "rotation": 0.0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "100"
+    },
+    {
+      "id": "P1",
+      "type": "PLACE",
+      "x": 190,
+      "y": 255,
+      "width": 50,
+      "height": 50,
+      "label": "Admission",
+      "service": "StochasticService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "request",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Admission1"
+    },
+    {
+      "id": "T_out_P1",
+      "type": "TRANSITION",
+      "x": 280,
+      "y": 250,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P1",
+      "rotation": 0.0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P2",
+      "type": "TRANSITION",
+      "x": 420,
+      "y": 120,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P2",
+      "rotation": 0.0,
+      "node_type": "JoinNode",
+      "node_value": "JOIN_NODE",
+      "transition_type": "T_in",
+      "buffer": "100",
+      "joinInputCount": "2",
+      "pool": "seat",
+      "timeout_target": "P4"
+    },
+    {
+      "id": "P2",
+      "type": "PLACE",
+      "x": 490,
+      "y": 125,
+      "width": 50,
+      "height": 50,
+      "label": "Box Office A",
+      "service": "StochasticService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "seat",
+          "arguments": [
+            {
+              "name": "request",
+              "type": "String",
+              "value": "String",
+              "required": false
+            },
+            {
+              "name": "seat",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "BoxOfficeA"
+    },
+    {
+      "id": "T_out_P2",
+      "type": "TRANSITION",
+      "x": 580,
+      "y": 120,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P2",
+      "rotation": 0.0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P3",
+      "type": "TRANSITION",
+      "x": 420,
+      "y": 380,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P3",
+      "rotation": 0.0,
+      "node_type": "JoinNode",
+      "node_value": "JOIN_NODE",
+      "transition_type": "T_in",
+      "buffer": "100",
+      "joinInputCount": "2",
+      "pool": "seat",
+      "timeout_target": "P4"
+    },
+    {
+      "id": "P3",
+      "type": "PLACE",
+      "x": 490,
+      "y": 385,
+      "width": 50,
+      "height": 50,
+      "label": "Box Office B",
+      "service": "StochasticService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "seat",
+          "arguments": [
+            {
+              "name": "request",
+              "type": "String",
+              "value": "String",
+              "required": false
+            },
+            {
+              "name": "seat",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "BoxOfficeB"
+    },
+    {
+      "id": "T_out_P3",
+      "type": "TRANSITION",
+      "x": 580,
+      "y": 380,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P3",
+      "rotation": 0.0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "SEATS",
+      "type": "EVENT_GENERATOR",
+      "x": 420,
+      "y": 250,
+      "width": 24,
+      "height": 60,
+      "label": "SEATS",
+      "rotation": 0.0,
+      "generator_rate": "1000",
+      "token_version": "v001"
+    },
+    {
+      "id": "T_in_P4",
+      "type": "TRANSITION",
+      "x": 420,
+      "y": 520,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P4",
+      "rotation": 0.0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "100"
+    },
+    {
+      "id": "P4",
+      "type": "PLACE",
+      "x": 490,
+      "y": 525,
+      "width": 50,
+      "height": 50,
+      "label": "Sold Out",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "request",
+          "arguments": [
+            {
+              "name": "request",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "SoldOut1"
+    },
+    {
+      "id": "T_out_P4",
+      "type": "TRANSITION",
+      "x": 580,
+      "y": 520,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P4",
+      "rotation": 0.0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "Sold_A",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 60,
+      "width": 24,
+      "height": 60,
+      "label": "Sold_A",
+      "rotation": 0.0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    },
+    {
+      "id": "Lapsed_A",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 180,
+      "width": 24,
+      "height": 60,
+      "label": "Lapsed_A",
+      "rotation": 0.0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    },
+    {
+      "id": "Sold_B",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "Sold_B",
+      "rotation": 0.0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    },
+    {
+      "id": "Lapsed_B",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 440,
+      "width": 24,
+      "height": 60,
+      "label": "Lapsed_B",
+      "rotation": 0.0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    },
+    {
+      "id": "Told_Sold_Out",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 520,
+      "width": 24,
+      "height": 60,
+      "label": "Told_Sold_Out",
+      "rotation": 0.0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    }
+  ],
+  "arrows": [
+    {
+      "source": "BUYERS",
+      "target": "T_in_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": "",
+      "connection_type": "NETWORK",
+      "availability": 1.0
+    },
+    {
+      "source": "T_in_P1",
+      "target": "P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P1",
+      "target": "T_out_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_P2",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_P3",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
+    },
+    {
+      "source": "SEATS",
+      "target": "T_in_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": "",
+      "tokens": 2
+    },
+    {
+      "source": "SEATS",
+      "target": "T_in_P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": "",
+      "tokens": 1
+    },
+    {
+      "source": "T_in_P2",
+      "target": "P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P2",
+      "target": "T_out_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "Sold_A",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "T_in_P2",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "Lapsed_A",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P3",
+      "target": "P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P3",
+      "target": "T_out_P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P3",
+      "target": "Sold_B",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P3",
+      "target": "T_in_P3",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P3",
+      "target": "Lapsed_B",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P4",
+      "target": "P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P4",
+      "target": "T_out_P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P4",
+      "target": "Told_Sold_Out",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    }
+  ],
+  "textElements": [
+    {
+      "text": "Ticket rush: buyers meet seats at two Box Offices (pool joins); a buyer not paired before its lifetime runs out is told Sold Out (timeout route). Sold = true; abandoned (false) returns the seat to its supply and the buyer lapses.",
+      "x": 40,
+      "y": 20
+    }
+  ]
+}

@@ -41,6 +41,8 @@ public class ProcessElement {
     private String generatorRate = "1000";  // Token generation rate in ms
     private String tokenVersion = "v001";   // Version prefix for generated tokens
     private String tokenFormat = "";        // TokenFormats/<name>.json that fills each token's data; blank: the first place's service
+    private String pool = "";               // a pool join: the supply's input (kept as written)
+    private String timeoutTarget = "";      // a T_in's timeout route: the place it sends expired tokens to (kept as written)
     private String launchProcess = "";      // a Signal node: the process it launches (e.g. financial/Workflow/Loan_Compensation_Workflow)
     
     // Fork behavior for Event Generators (implicit fork to join)
@@ -683,6 +685,12 @@ public class ProcessElement {
     public String getTokenFormat() { return tokenFormat; }
     public void setTokenFormat(String format) { this.tokenFormat = format == null ? "" : format.trim(); }
     public String getLaunchProcess() { return launchProcess; }
+    /** A pool join (JoinNode T_in): the input that holds the standing supply, such as "seat"; empty otherwise. */
+    public String getPool() { return pool; }
+    public void setPool(String input) { this.pool = input == null ? "" : input.trim(); }
+    /** A T_in's timeout route: the place a token goes to when its lifetime runs out while it waits; empty otherwise. */
+    public String getTimeoutTarget() { return timeoutTarget; }
+    public void setTimeoutTarget(String place) { this.timeoutTarget = place == null ? "" : place.trim(); }
     public void setLaunchProcess(String process) { this.launchProcess = process == null ? "" : process.trim(); }
     /** A Signal node: ends the token in this process, as a Terminate node does, and launches the process it names. */
     public boolean isSignalNode() { return "SignalNode".equals(nodeType) || "SIGNAL_NODE".equals(getNodeValue()); }

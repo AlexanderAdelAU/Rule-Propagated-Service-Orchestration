@@ -1,6 +1,6 @@
 # Design note: the ticket rush
 
-Status: draft for discussion. No runtime code is written until the open questions are settled.
+Status: version 1 implemented on `feature/ticket-rush` (see "Version 1: what is implemented"); not merged.
 
 ## The problem
 
@@ -146,14 +146,62 @@ Status: draft for discussion. No runtime code is written until the open question
 
 ## Decisions
 
+- The pool join is a setting on the existing JoinNode (`"pool": "<resource input>"`), not a new role: input naming, input counts and the editor keep working.
+- A timeout route is a T_in setting (`"timeout_target": "<place id>"`) for version 1; a drawn arc comes with editor support.
+- Pool joins get an active wake-up at each waiting token's `notAfter` (see below); ordinary joins stay lazy.
+- Version 1 has no re-issue of lost seats: safety stays absolute; lost seats are named by the audit.
 - Join expiry stays lazy for now.
 - Hosts are NTP-synchronised; a small drift margin is enough, checked per run.
 - Timeout routes build on the dormant `Expired` role.
 
+## Version 1: what is implemented
+
+- **Rule generation (`RuleDeployer`):**
+  - `"pool"` on a JoinNode T_in → fact `PoolJoin(resourceInput)`.
+  - `"timeout_target"` on a T_in → `meetsCondition(target, operation, TIMEOUT_ROUTE, "")`.
+- **Host (`ServiceThread`, `EventReactor`):**
+  - Pool join: a first-in, first-out queue per input, across workflows; the oldest of each input are paired.
+  - A repeat delivery of a waiting token number is discarded and reported.
+  - The resource input (seats) never expires while it waits.
+  - The pair continues as the buyer's token and holds the seat's number; it lives as long as the longer-lived of the two, so a returned seat cannot expire on the way back.
+  - Timeout routes are kept apart from normal routes and from fork targets; only a timed-out token takes them.
+  - A timed-out token keeps its input name (`request`) and gets 30 s to deliver its answer.
+  - Wake-up: at a waiting token's `notAfter` a wake-up is queued into the place's own queue, so expiry runs on the place's own thread. Needed because lazy expiry left buyers at a Box Office whose seats were gone with no answer.
+  - A returned seat is labelled with the pool's resource input (`seat`), not the first input name.
+- **Recording:** a pool-join arrival is BUFFERED; a pairing records ENTER for the buyer and JOIN_CONSUMED for the seat; a timeout is an EXIT with arc `TIMEOUT_ROUTE`.
+- **Editor:** keeps `pool` and `timeout_target` when it loads and saves a model (no drawing support yet).
+- **Model and launcher:** `petrinet/Workflow/Ticket_Rush`, `btsn.petrinet.ProjectLoader/Ticket_Rush_BuildAndRun.xml`.
+  - Admission (random A or B), Box Office A (2 seats), Box Office B (1 seat), Sold Out.
+  - Box Office service: true = sold; false = abandoned: the seat returns to its supply and the buyer lapses.
+  - SEATS (v001, initial marking), BUYERS (v002, 8 buyers, one every 250 ms, lifetime 8 s).
+- **Audit:** `research/ticket-rush/seat_audit.py` follows each seat through pairings and returns, and checks every seat ends exactly once, none is sold twice, and every buyer has exactly one outcome.
+
+## Version 1: results
+
+- Three recorded runs, all audits passed:
+
+| Run | Sold | Lapsed | Sold out | Seats in supply | Lost |
+|---|---|---|---|---|---|
+| 1 | 3 | 2 | 3 | 0 | 0 |
+| 2 | 3 | 1 | 4 | 0 | 0 |
+| 3 | 2 | 5 | 1 | 1 | 0 |
+
+- Run 1: Box Office B's single seat was abandoned twice and resold until it sold.
+- Run 3: the sold-out buyer was at Box Office B after its seat had sold, told 8.02 s after arriving (lifetime plus the wake-up margin), while A still held a seat: admission sends each buyer to one office.
+- **Regression:** all 7 CI check jobs pass; Dining Philosophers (identical to the baseline run), P1 Tutorial, Extra Fork Child, Rendezvous, Loan Compensation (signals) and Emergency Department run as before. The new code only acts when a model has a pool join or a timeout route.
+
+## Version 1: known limits
+
+- Hold and payment are one step (simulated); a true hold with a lease is version 2.
+- Admission sends each buyer to one Box Office; no rebalancing of buyers or seats.
+- Timeout routes are taken only at pool joins; on other T_ins they are generated but unused.
+- A timeout is recorded with the place's T_out as its transition; it leaves from the T_in.
+- The "consumed by" link is not kept in the consolidated Monitor tables, so the audit infers it from event order at the place (exact, because a place handles one token at a time). Moving the audit into the Java analyser needs that link kept.
+- No drawing support in the editor for pool joins or timeout routes.
+
 ## Open questions for Alex
 
-- Should a timed-out join send one token with the partial inputs, or each waiting token on its own?
-- Pool join: a new role name, or a setting on the existing join?
+- Should a timed-out ordinary join send one token with the partial inputs, or each waiting token on its own?
 - How to mark resource tokens: on the generator or on the arcs?
 - Lease length and drift margin: per model, or per generator?
 - Should the "ignored second token at a join" be reported now, independently of this work?

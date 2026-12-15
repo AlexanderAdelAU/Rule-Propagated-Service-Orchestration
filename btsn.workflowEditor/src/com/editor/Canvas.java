@@ -3745,6 +3745,10 @@ public class Canvas extends JPanel {
                     json.append(",\n      \"buffer\": \"").append(escapeJSON(element.getBuffer())).append("\"");
                     if ("JoinNode".equals(element.getNodeType()) && element.getJoinInputCount().matches("\\d+"))
                         json.append(",\n      \"joinInputCount\": ").append(element.getJoinInputCount());
+                    if (!element.getPool().isEmpty())
+                        json.append(",\n      \"pool\": \"").append(escapeJSON(element.getPool())).append("\"");
+                    if (!element.getTimeoutTarget().isEmpty())
+                        json.append(",\n      \"timeout_target\": \"").append(escapeJSON(element.getTimeoutTarget())).append("\"");
                 }
                 if (element.isSignalNode() && !element.getLaunchProcess().isEmpty())
                     json.append(",\n      \"launch_process\": \"").append(escapeJSON(element.getLaunchProcess())).append("\"");
@@ -4062,6 +4066,8 @@ public class Canvas extends JPanel {
                 }
                 element.setJoinInputCount(extractValue(block, "joinInputCount"));   // kept as written, so saving does not drop it
                 element.setLaunchProcess(extractValue(block, "launch_process"));
+                element.setPool(extractValue(block, "pool"));                       // kept as written, so saving does not drop it
+                element.setTimeoutTarget(extractValue(block, "timeout_target"));
             }
             
             // Load colors if present (applies to all element types)

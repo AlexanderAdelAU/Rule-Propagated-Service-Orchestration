@@ -148,6 +148,17 @@ class ServiceThread implements Runnable {
 
 	private TreeMap<Integer, String> decisionValueCollection = new TreeMap<Integer, String>();
 
+	/** The routing condition of a T_in's timeout route (RuleDeployer.TIMEOUT_ROUTE). */
+	static final String TIMEOUT_ROUTE = "TIMEOUT_ROUTE";
+	/** This T_in's timeout routes: {service, operation, channel, port}, kept apart from the normal routes. */
+	private final List<String[]> timeoutRoutes = new ArrayList<>();
+	/** A pool join (PoolJoin fact): the input that holds the standing supply, such as "seat"; null otherwise. */
+	private String poolResource;
+	/** Tokens waiting at a pool join, first in, first out per input, whichever workflow they belong to. */
+	private final Map<String, java.util.ArrayDeque<PoolEntry>> pool = new HashMap<>();
+	/** When set, the input name a routed token keeps (a timed-out token keeps its own). */
+	private String routingAttributeOverride;
+
 	ConcurrentNavigableMap<Long, Integer> sequenceIDCostMap = new ConcurrentSkipListMap<Long, Integer>();
 
 	/** The rule engine for the current token's version; one per version, see useRuleBase. */
@@ -484,6 +495,10 @@ class ServiceThread implements Runnable {
 				jsonAttributes = new jsonLibrary();
 
 				incomingXMLPayLoad = dataMap.remove(costKey);
+				if (POOL_WAKE.equals(incomingXMLPayLoad)) {
+					onPoolWake();
+					continue;
+				}
 				headerMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//header/*");
 				attrMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//joinAttribute/*");
 				serviceMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//service/*");
@@ -618,6 +633,7 @@ class ServiceThread implements Runnable {
 	        }
 	            // The rule base is parsed once per version (useRuleBase); these per-token facts are read each time.
 	            getThisNodeType();
+	            getPoolJoin();
 	            getThisServiceOperationParameters(serviceName, operationName);
 	            
 	            // ====================================================================
@@ -648,8 +664,10 @@ class ServiceThread implements Runnable {
 	            }
 
 	            getDecisionValue();
+	            timeoutRoutes.clear();
 	            if (!"TerminateNode".equals(nodeType)) {
 	                getNextService();
+	                separateTimeoutRoutes();
 	            } else {
 	                logger.info("DEBUG: Skipping getNextService for TerminateNode");
 	            }
@@ -691,6 +709,11 @@ class ServiceThread implements Runnable {
 	    logger.info("DEBUG: Past inputCollection check, about to enter JOIN processing");
 	    logger.info("DEBUG: inputCollection.get(0): " + (inputCollection.isEmpty() ? "EMPTY" : inputCollection.get(0)));
 
+	    // A pool join pairs the oldest waiting token of each input, whichever workflow each belongs to.
+	    if (poolResource != null && inputCollection.size() > 1) {
+	        handlePoolJoin(joinID, payloadAttributeName, payloadAttributeValue);
+	        return;
+	    }
 	    /* JOIN PROCESSING - Using proper sequence ID priority */
 	    /* JOIN PROCESSING - Strict separation by NodeType with clear validation */
 	    try {
@@ -1382,8 +1405,12 @@ class ServiceThread implements Runnable {
 	 * @throws IllegalStateException if attribute cannot be determined
 	 */
 	String deriveAttributeNameForRouting(int tokenId, int explicitBranch, String destService, String destOperation) {
+		// A timed-out token keeps the input name it waited under.
+		if (routingAttributeOverride != null) return routingAttributeOverride;
 		// Self-feedback - publish what I expect as input (from my canonical binding)
 		if (destService.equals(serviceName)) {
+			// At a pool join, what comes back to the place is its resource (a returned seat).
+			if (poolResource != null) return poolResource;
 			logger.debug("ROUTING-DEBUG: Self-feedback detected, querying binding for operation='" + operationName + "'");
 			String inputAttr = queryInputAttributeFromBinding(operationName);
 			if (inputAttr == null) {
@@ -1575,6 +1602,7 @@ class ServiceThread implements Runnable {
 		boolean hasNext = true;
 		while (hasNext) {
 			ServiceRoute route = new ServiceRoute();
+			boolean timeoutRoute = false;
 
 			for (int i = 0; i < oojdrew.rowsReturned; i++) {
 				String key = oojdrew.rowData[i][0].toString();
@@ -1584,11 +1612,13 @@ class ServiceThread implements Runnable {
 					route.serviceName = value;
 				} else if ("?operation".equals(key)) {
 					route.operationName = value;
+				} else if ("?guardType".equals(key) && TIMEOUT_ROUTE.equals(value)) {
+					timeoutRoute = true;	// taken only when a token times out at the T_in
 				}
 				// Ignore guardType and guardValue - FORK is unconditional
 			}
 
-			if (route.serviceName != null && route.operationName != null) {
+			if (!timeoutRoute && route.serviceName != null && route.operationName != null) {
 				// Route what we're told to route - no deduplication
 				// Multiple arrows to same service = multiple children
 				services.add(route);
@@ -2148,6 +2178,262 @@ class ServiceThread implements Runnable {
 	 * Tracks which fork number contributed which attributes to a join
 	 * NOW ALSO TRACKS workflowStartTime to prevent corruption
 	 */
+	// ========================================================================
+	// POOL JOIN AND TIMEOUT ROUTES
+	// ========================================================================
+
+	/** A token waiting at a pool join, with what is needed to send it on later: paired, or along a timeout route. */
+	private static final class PoolEntry {
+		int tokenId;
+		String input, value, xml, version;
+		long notAfter, workflowStartTime;
+		TreeMap<String, String> header, attr, service, monitor;
+		final java.util.TreeSet<Integer> held = new java.util.TreeSet<>();
+		String origin = "";
+	}
+
+	/** Reads PoolJoin(resourceInput) for this operation, if its T_in is a pool join. */
+	private void getPoolJoin() {
+		poolResource = null;
+		try {
+			oojdrew.issueRuleMLQuery("<Query><Atom><Rel>PoolJoin</Rel><Var>resource</Var></Atom></Query>");
+			for (int i = 0; i < oojdrew.rowsReturned; i++)
+				if ("?resource".equals(String.valueOf(oojdrew.rowData[i][0])))
+					poolResource = String.valueOf(oojdrew.rowData[i][1]);
+		} catch (Exception e) {
+			logger.error("Could not read PoolJoin for " + serviceName + "." + operationName, e);
+			poolResource = null;
+		}
+	}
+
+	/** Moves the T_in's timeout routes out of the normal routes, so only a timed-out token takes them. */
+	private void separateTimeoutRoutes() {
+		timeoutRoutes.clear();
+		ArrayList<String> services = new ArrayList<>(), operations = new ArrayList<>(), channels = new ArrayList<>(),
+				ports = new ArrayList<>();
+		TreeMap<Integer, String> conditions = new TreeMap<>(), decisions = new TreeMap<>();
+		for (int j = 0; j < nextServiceCollection.size(); j++) {
+			String[] route = { nextServiceCollection.get(j), at(nextOperationCollection, j), at(nextChannelCollection, j),
+					at(nextPortCollection, j) };
+			if (TIMEOUT_ROUTE.equals(nextServiceMap.get(j))) {
+				timeoutRoutes.add(route);
+				continue;
+			}
+			int k = services.size();
+			services.add(route[0]); operations.add(route[1]); channels.add(route[2]); ports.add(route[3]);
+			if (nextServiceMap.containsKey(j)) conditions.put(k, nextServiceMap.get(j));
+			if (decisionValueCollection.containsKey(j)) decisions.put(k, decisionValueCollection.get(j));
+		}
+		if (timeoutRoutes.isEmpty()) return;
+		nextServiceCollection.clear(); nextServiceCollection.addAll(services);
+		nextOperationCollection.clear(); nextOperationCollection.addAll(operations);
+		nextChannelCollection.clear(); nextChannelCollection.addAll(channels);
+		nextPortCollection.clear(); nextPortCollection.addAll(ports);
+		nextServiceMap.clear(); nextServiceMap.putAll(conditions);
+		decisionValueCollection.clear(); decisionValueCollection.putAll(decisions);
+	}
+
+	private static String at(List<String> list, int i) {
+		return i < list.size() ? list.get(i) : null;
+	}
+
+	/**
+	 * A token at a pool join waits in its input's queue. Tokens that have passed their notAfter leave by the timeout
+	 * route (or are reported as expired when there is none); then, while every input has a token, the oldest of each
+	 * are taken together. The supply's input (poolResource) never expires while it waits.
+	 */
+	private void handlePoolJoin(int joinID, String input, String value) {
+		safeCleanupJoin(joinID);	// pool tokens are not grouped by workflow
+		if (!inputCollection.contains(input)) {
+			instrumentTokenFailed(phaseSequenceID, serviceName, "no input named " + input + " at this pool join");
+			return;
+		}
+		for (java.util.ArrayDeque<PoolEntry> waiting : pool.values())
+			for (PoolEntry e : waiting)
+				if (e.tokenId == phaseSequenceID) {
+					instrumentRepeatDiscarded(phaseSequenceID, serviceName);
+					return;
+				}
+		PoolEntry entry = new PoolEntry();
+		entry.tokenId = phaseSequenceID;
+		entry.input = input;
+		entry.value = value;
+		entry.xml = outgoingXMLPayLoad;
+		entry.version = ruleBaseVersion;
+		entry.notAfter = parseLong(attrMap.get("notAfter"), Long.MAX_VALUE);
+		entry.workflowStartTime = currentWorkflowStartTime;
+		entry.header = new TreeMap<>(headerMap);
+		entry.attr = new TreeMap<>(attrMap);
+		entry.service = new TreeMap<>(serviceMap);
+		entry.monitor = new TreeMap<>(monitorDataMap);
+		entry.held.addAll(heldIds(headerMap.get(HELD_IDS), phaseSequenceID));
+		entry.origin = TokenNumbers.normalise(headerMap.get(TokenNumbers.ORIGIN));
+		pool.computeIfAbsent(input, k -> new java.util.ArrayDeque<>()).addLast(entry);
+		if (!input.equals(poolResource)) wakeAt(entry.notAfter);
+
+		expirePool();
+		while (poolReady())
+			firePool();
+	}
+
+	private static long parseLong(String s, long otherwise) {
+		try {
+			return Long.parseLong(s);
+		} catch (Exception e) {
+			return otherwise;
+		}
+	}
+
+	private boolean poolReady() {
+		for (String input : inputCollection) {
+			java.util.ArrayDeque<PoolEntry> waiting = pool.get(input);
+			if (waiting == null || waiting.isEmpty()) return false;
+		}
+		return true;
+	}
+
+	/** Sends every waiting token (other than the supply) whose notAfter has passed along the timeout route. */
+	private void expirePool() {
+		long now = System.currentTimeMillis();
+		List<PoolEntry> expired = new ArrayList<>();
+		for (Map.Entry<String, java.util.ArrayDeque<PoolEntry>> q : pool.entrySet()) {
+			if (q.getKey().equals(poolResource)) continue;
+			q.getValue().removeIf(e -> {
+				if (e.notAfter > now) return false;
+				expired.add(e);
+				return true;
+			});
+		}
+		for (PoolEntry e : expired)
+			timeOut(e);
+	}
+
+	/** Puts a waiting token's state back as the token in hand, in its own rule version. */
+	private void restore(PoolEntry e) {
+		headerMap = new TreeMap<>(e.header);
+		attrMap = new TreeMap<>(e.attr);
+		serviceMap = new TreeMap<>(e.service);
+		monitorDataMap = new TreeMap<>(e.monitor);
+		outgoingXMLPayLoad = e.xml;
+		phaseSequenceID = e.tokenId;
+		sequenceID = e.tokenId;
+		currentWorkflowStartTime = e.workflowStartTime;
+		if (e.version != null && !e.version.equals(ruleBaseVersion)) {
+			ruleBaseVersion = e.version;
+			if (useRuleBase(ruleBaseVersion)) {
+				getThisNodeType();
+				getPoolJoin();
+				getThisServiceOperationParameters(serviceName, operationName);
+				getDecisionValue();
+				getNextService();
+				separateTimeoutRoutes();
+			}
+		}
+	}
+
+	/** The wake-up a pool join asks its queue for when a waiting token's notAfter comes (EventReactor.enqueueWake). */
+	static final String POOL_WAKE = "<!-- pool join wake-up -->";
+	/** Fires the wake-ups: a waiting buyer is told Sold Out on time even if nothing else arrives at the place. */
+	private static final java.util.concurrent.ScheduledExecutorService POOL_TIMER =
+			java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+				Thread t = new Thread(r, "pool-join-timer");
+				t.setDaemon(true);
+				return t;
+			});
+
+	/** Asks for a wake-up just after a waiting token's notAfter. */
+	private void wakeAt(long notAfter) {
+		if (thread == null || notAfter == Long.MAX_VALUE) return;
+		long delay = Math.max(0, notAfter - System.currentTimeMillis()) + 20;
+		final EventReactor queue = thread;
+		POOL_TIMER.schedule(() -> queue.enqueueWake(POOL_WAKE), delay, java.util.concurrent.TimeUnit.MILLISECONDS);
+	}
+
+	/** A wake-up: send any waiting token whose notAfter has passed along its timeout route. */
+	private void onPoolWake() {
+		PoolEntry any = null;
+		for (java.util.ArrayDeque<PoolEntry> waiting : pool.values())
+			if (!waiting.isEmpty()) {
+				any = waiting.peekFirst();
+				break;
+			}
+		if (any == null) return;
+		serviceName = any.service.get("serviceName");
+		operationName = any.service.get("operation");
+		ruleBaseVersion = null;	// restore() reloads this place's rules for the waiting token's version
+		expirePool();
+	}
+
+	/** How long a token sent along a timeout route has to deliver its answer (its own lifetime has run out). */
+	static final long TIMEOUT_ROUTE_LIFETIME_MS = 30000;
+
+	/** A token's notAfter passed while it waited: it leaves along the timeout route, keeping its input name. */
+	private void timeOut(PoolEntry e) {
+		restore(e);
+		if (timeoutRoutes.isEmpty()) {
+			instrumentTokenFailed(e.tokenId, serviceName, EXPIRED_REASON + " while waiting at the pool join");
+			return;
+		}
+		attrMap.put("notAfter", Long.toString(System.currentTimeMillis() + TIMEOUT_ROUTE_LIFETIME_MS));
+		ArrayList<String> services = new ArrayList<>(nextServiceCollection), operations = new ArrayList<>(nextOperationCollection),
+				channels = new ArrayList<>(nextChannelCollection), ports = new ArrayList<>(nextPortCollection);
+		try {
+			nextServiceCollection.clear(); nextOperationCollection.clear(); nextChannelCollection.clear(); nextPortCollection.clear();
+			for (String[] r : timeoutRoutes) {
+				nextServiceCollection.add(r[0]); nextOperationCollection.add(r[1]);
+				nextChannelCollection.add(r[2]); nextPortCollection.add(r[3]);
+			}
+			routingAttributeOverride = e.input;
+			for (int i = 0; i < timeoutRoutes.size(); i++) {
+				instrumentTokenExit(e.tokenId, serviceName, timeoutRoutes.get(i)[0], timeoutRoutes.get(i)[1], "TimeoutRoute",
+						TIMEOUT_ROUTE);
+				callNextOperation(e.value, i, true);
+			}
+		} finally {
+			routingAttributeOverride = null;
+			nextServiceCollection.clear(); nextServiceCollection.addAll(services);
+			nextOperationCollection.clear(); nextOperationCollection.addAll(operations);
+			nextChannelCollection.clear(); nextChannelCollection.addAll(channels);
+			nextPortCollection.clear(); nextPortCollection.addAll(ports);
+		}
+	}
+
+	/**
+	 * Takes the oldest token of each input together. The first input that is not the supply (the buyer's request)
+	 * continues; the others are consumed with it and their numbers are held by it. The pair lives as long as the
+	 * longer-lived of its tokens: a seat it hands back must not expire on the way.
+	 */
+	private void firePool() {
+		List<PoolEntry> taken = new ArrayList<>();
+		for (String input : inputCollection)
+			taken.add(pool.get(input).pollFirst());
+		PoolEntry lead = taken.get(0);
+		for (PoolEntry e : taken)
+			if (!e.input.equals(poolResource)) {
+				lead = e;
+				break;
+			}
+		restore(lead);
+		inputArgs.clear();
+		long notAfter = 0;
+		java.util.TreeSet<Integer> held = new java.util.TreeSet<>();
+		List<Integer> participants = new ArrayList<>();
+		for (PoolEntry e : taken) {
+			inputArgs.add(e.value);
+			notAfter = Math.max(notAfter, e.notAfter);
+			held.addAll(e.held);
+			held.add(e.tokenId);
+			participants.add(e.tokenId);
+		}
+		attrMap.put("notAfter", Long.toString(notAfter));
+		headerMap.put("sequenceId", Integer.toString(lead.tokenId));
+		headerMap.put(HELD_IDS, formatHeldIds(held, lead.tokenId));
+		headerMap.put(TokenNumbers.ORIGIN, lead.origin);
+		instrumentJoinComplete(lead.tokenId, serviceName, participants, currentWorkflowStartTime);
+		monitorDataMap.put("completedJoin", "true");
+		processControlNode();
+	}
+
 	private static class JoinContribution {
 	    int forkNumber;
 	    long workflowStartTime; 
@@ -3339,7 +3625,8 @@ class ServiceThread implements Runnable {
 	    // Determine if this is a child token at a join point
 	    // needsInputSynchronization = true means T_in expects multiple inputs (join behavior)
 	    // tokenId % 100 != 0 means this is a child token (forked)
-	    boolean isChildAtJoin = needsInputSynchronization && (tokenId % 100) != 0;
+	    // At a pool join every arrival waits (a buyer's request is a workflow's first token, not a fork child).
+	    boolean isChildAtJoin = needsInputSynchronization && ((tokenId % 100) != 0 || poolResource != null);
 
 	    // The token arrived at the T_in when it joined this place's queue (EventReactor stamps eventArrivalTime then),
 	    // and entered the place when this thread took it from the queue (taskArrivalTime), before reading its rules.

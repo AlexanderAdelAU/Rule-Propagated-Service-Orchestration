@@ -601,6 +601,16 @@ public class RuleDeployer {
 	                    if (launchProcess != null && !launchProcess.isEmpty()) {
 	                        attributes.put("launch_process", launchProcess);
 	                    }
+	                    // A pool join (a JoinNode T_in): the input that holds the standing supply, such as "seat".
+	                    String pool = extractJsonValue(block, "pool");
+	                    if (pool != null && !pool.isEmpty()) {
+	                        attributes.put("pool", pool);
+	                    }
+	                    // A T_in's timeout route: the place a token is sent to when its notAfter passes while it waits.
+	                    String timeoutTarget = extractJsonValue(block, "timeout_target");
+	                    if (timeoutTarget != null && !timeoutTarget.isEmpty()) {
+	                        attributes.put("timeout_target", timeoutTarget);
+	                    }
 	                    
 	                    // CRITICAL: Only capture buffer for T_in and Other transition types
 	                    if (buffer != null && !buffer.isEmpty() && transitionType != null) {
@@ -2038,6 +2048,9 @@ public class RuleDeployer {
 		    return stringWriter.toString();
 		}
 
+		// The T_in's own facts: a pool join, and where a token goes when it times out while waiting there.
+		addPoolJoinAndTimeoutRoute(writer, serviceNode, incomingTransition);
+
 		// STEP 3: Determine which transition controls the NodeType
 		TransitionNode controllingTransition = determineControllingTransition(incomingTransition, outgoingTransitions);
 		
@@ -2090,6 +2103,33 @@ public class RuleDeployer {
 
       writer.flush();
       return stringWriter.toString();
+	}
+
+	/** The routing condition of a T_in's timeout route; the host keeps these routes apart from its normal routes. */
+	public static final String TIMEOUT_ROUTE = "TIMEOUT_ROUTE";
+
+	/**
+	 * A JoinNode T_in with a "pool" input pairs tokens from any workflow, first in, first out per input:
+	 * PoolJoin(resourceInput). A T_in with a "timeout_target" sends a token whose notAfter passes while it waits
+	 * there to that place: meetsCondition(service, operation, TIMEOUT_ROUTE, "").
+	 */
+	private void addPoolJoinAndTimeoutRoute(PrintWriter writer, ServiceNode serviceNode, TransitionNode tIn) {
+		String pool = tIn.attributes.get("pool");
+		if (pool != null) {
+			if (!"JoinNode".equals(tIn.nodeType))
+				logger.warn("pool is set on " + tIn.nodeId + ", which is not a JoinNode: ignored");
+			else
+				writer.print("<Atom><Rel>PoolJoin</Rel><Ind>" + pool + "</Ind></Atom>");
+		}
+		String target = tIn.attributes.get("timeout_target");
+		if (target == null) return;
+		ServiceNode to = workflowModel.getServiceNode(target);
+		if (to == null) {
+			logger.error("timeout_target " + target + " on " + tIn.nodeId + " is not a place in the model: no timeout route for "
+					+ serviceNode.nodeId);
+			return;
+		}
+		AddmeetsCondition(writer, new String[] { to.service, to.operation }, new String[] { tIn.nodeType, TIMEOUT_ROUTE }, "");
 	}
 
 	/**

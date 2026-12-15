@@ -861,6 +861,18 @@ public class EventReactor extends Thread {
 	    }
 	    return returnArgs;
 	}
+	/** Keys for wake-ups: after every token, in the order they were asked for. */
+	private long nextWakeKey = 20_000_000_000L;
+
+	/**
+	 * Queues a wake-up for this place's thread (a pool join's waiting token has reached its notAfter), so the thread
+	 * itself sends it along its timeout route, between tokens, as it handles everything else.
+	 */
+	public synchronized void enqueueWake(String marker) {
+		costKeyTokenMap.put(nextWakeKey++, marker);
+		notify();
+	}
+
 	/**
 	 * Same token retrieval logic as original EventReactor
 	 */

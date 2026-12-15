@@ -1,0 +1,86 @@
+{
+  "definitionType": "ServiceDeployment",
+  "catalog": "BusinessServiceDefinitions/petrinet/PetriNetModels.json",
+  "capabilities": [
+    {
+      "node": "P1",
+      "service": "StochasticService",
+      "operation": "processToken",
+      "returnAttribute": "request",
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Admission1",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P2",
+      "service": "StochasticService",
+      "operation": "processToken",
+      "returnAttribute": "seat",
+      "arguments": [
+        {
+          "name": "request",
+          "type": "String",
+          "value": "String",
+          "required": false
+        },
+        {
+          "name": "seat",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "BoxOfficeA",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P3",
+      "service": "StochasticService",
+      "operation": "processToken",
+      "returnAttribute": "seat",
+      "arguments": [
+        {
+          "name": "request",
+          "type": "String",
+          "value": "String",
+          "required": false
+        },
+        {
+          "name": "seat",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "BoxOfficeB",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P4",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "request",
+      "arguments": [
+        {
+          "name": "request",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "SoldOut1",
+      "invocationAdapter": "boolean-token"
+    }
+  ]
+}
