@@ -188,6 +188,7 @@ Status: version 1 implemented on `feature/ticket-rush` (see "Version 1: what is 
 
 - Run 1: Box Office B's single seat was abandoned twice and resold until it sold.
 - Run 3: the sold-out buyer was at Box Office B after its seat had sold, told 8.02 s after arriving (lifetime plus the wake-up margin), while A still held a seat: admission sends each buyer to one office.
+- **Conformance with the Petri net:** `research/ticket-rush/conformance.py` replays each run as a firing sequence of the net (admit, claim, pay, lapse, no seat in time). All three runs conform: every step enabled, both invariants held after every step, final marking fully resolved (21, 20 and 23 transitions). A copy of run 1 with one abandonment record removed is rejected.
 - **Regression:** all 7 CI check jobs pass; Dining Philosophers (identical to the baseline run), P1 Tutorial, Extra Fork Child, Rendezvous, Loan Compensation (signals) and Emergency Department run as before. The new code only acts when a model has a pool join or a timeout route.
 
 ## Version 1: known limits
