@@ -119,6 +119,11 @@ Status: draft for discussion. No runtime code is written until the open question
 ## Proof plan
 
 - **Model:** place invariant supply + held + sold = N, proved per seat (seats do not interact); confirmed in Workcraft on the exported seat net.
+- **Done (model check):** `research/ticket-rush/ticket_rush_check.py` (run: `python3 research/ticket-rush/ticket_rush_check.py`, about 15 s; needs sympy).
+  - Place invariants hold: seats (Supply + Held + Sold = N) and buyers (Waiting + Queue + Held + Sold + SoldOut + Lapsed = B).
+  - Exhaustive check, 2 Box Offices, 3 seats, 4 buyers, timeouts firing at any moment: 8,185 states, safety holds in all; 304 end states, none unresolved, no deadlock.
+  - Inclusive admission (copies a buyer): one buyer gets two seats in 3 steps.
+  - Naive re-issue: the seats invariant is broken; a double sale is reached in 7 steps.
 - **Protocol:** TLA+ specification of Box Offices, holders and buyers over a network that loses, delays, reorders and duplicates messages, with leases and a drift bound; TLC checks NoDoubleSale for a small case.
   - Run it twice: margin > drift passes; margin < drift gives the overselling trace.
 - **Implementation:** trace checking of each recorded run against the model, fault-injection runs (drop, duplicate, delay, kill a host, skew clocks), and the seat audit.
