@@ -119,9 +119,9 @@ Status: version 1 implemented on `feature/ticket-rush` (see "Version 1: what is 
 ## Proof plan
 
 - **Model:** place invariant supply + held + sold = N, proved per seat (seats do not interact); confirmed in Workcraft on the exported seat net.
-- **Done (model check):** `research/ticket-rush/ticket_rush_check.py` (run: `python3 research/ticket-rush/ticket_rush_check.py`, about 15 s; needs sympy).
-  - Place invariants hold: seats (Supply + Held + Sold = N) and buyers (Waiting + Queue + Held + Sold + SoldOut + Lapsed = B).
-  - Exhaustive check, 2 Box Offices, 3 seats, 4 buyers, timeouts firing at any moment: 8,185 states, safety holds in all; 304 end states, none unresolved, no deadlock.
+- **Done (model check):** `research/ticket-rush/ticket_rush_check.py` (run: `python3 research/ticket-rush/ticket_rush_check.py`, about 3.5 min; needs sympy).
+  - Place invariants hold: seats (Unreleased + Supply + Held + Sold = N) and buyers (Waiting + Queue + Held + Sold + SoldOut + Lapsed = B).
+  - Exhaustive check, seats released to either of 2 Box Offices, 3 seats, 4 buyers, timeouts firing at any moment: 121,386 states, safety holds in all; 2,432 end states, none unresolved, no deadlock.
   - Inclusive admission (copies a buyer): one buyer gets two seats in 3 steps.
   - Naive re-issue: the seats invariant is broken; a double sale is reached in 7 steps.
 - **Protocol:** TLA+ specification of Box Offices, holders and buyers over a network that loses, delays, reorders and duplicates messages, with leases and a drift bound; TLC checks NoDoubleSale for a small case.
@@ -169,26 +169,29 @@ Status: version 1 implemented on `feature/ticket-rush` (see "Version 1: what is 
   - Wake-up: at a waiting token's `notAfter` a wake-up is queued into the place's own queue, so expiry runs on the place's own thread. Needed because lazy expiry left buyers at a Box Office whose seats were gone with no answer.
   - A returned seat is labelled with the pool's resource input (`seat`), not the first input name.
 - **Recording:** a pool-join arrival is BUFFERED; a pairing records ENTER for the buyer and JOIN_CONSUMED for the seat; a timeout is an EXIT with arc `TIMEOUT_ROUTE`.
-- **Editor:** keeps `pool` and `timeout_target` when it loads and saves a model (no drawing support yet).
+- **Editor:** keeps `pool` and `timeout_target` when it loads and saves a model (no drawing support yet). Its join check knows pool joins: arcs fill inputs by the name the feeding place returns (several arcs may fill one input), every input must be fed, and the pool input must exist.
 - **Model and launcher:** `petrinet/Workflow/Ticket_Rush`, `btsn.petrinet.ProjectLoader/Ticket_Rush_BuildAndRun.xml`.
-  - Admission (random A or B), Box Office A (2 seats), Box Office B (1 seat), Sold Out.
-  - Box Office service: true = sold; false = abandoned: the seat returns to its supply and the buyer lapses.
-  - SEATS (v001, initial marking), BUYERS (v002, 8 buyers, one every 250 ms, lifetime 8 s).
+  - Two processes meet at the pool joins: seat release and buyers.
+  - Seat release: SEATS generator (v001; 2 seats at the start, 1 more after 1.5 s) → Seat Release (P5, random A or B) → the Box Office's supply. Each seat is its own workflow.
+  - Buyers: BUYERS generator (v002; 8 buyers, one every 250 ms, lifetime 8 s) → Admission (P1, random A or B) → the Box Office.
+  - Box Office service: true = sold; false = abandoned: the seat returns to its supply and the buyer lapses. Sold Out (P4) answers timed-out buyers.
 - **Audit:** `research/ticket-rush/seat_audit.py` follows each seat through pairings and returns, and checks every seat ends exactly once, none is sold twice, and every buyer has exactly one outcome.
 
 ## Version 1: results
 
-- Three recorded runs, all audits passed:
+- Runs 1–3 used an initial marking for the seats; runs 4–5 the seat-release process. All audits passed and all runs conform:
 
 | Run | Sold | Lapsed | Sold out | Seats in supply | Lost |
 |---|---|---|---|---|---|
 | 1 | 3 | 2 | 3 | 0 | 0 |
 | 2 | 3 | 1 | 4 | 0 | 0 |
 | 3 | 2 | 5 | 1 | 1 | 0 |
+| 4 | 3 | 2 | 3 | 0 | 0 |
+| 5 | 2 | 3 | 3 | 1 | 0 |
 
 - Run 1: Box Office B's single seat was abandoned twice and resold until it sold.
 - Run 3: the sold-out buyer was at Box Office B after its seat had sold, told 8.02 s after arriving (lifetime plus the wake-up margin), while A still held a seat: admission sends each buyer to one office.
-- **Conformance with the Petri net:** `research/ticket-rush/conformance.py` replays each run as a firing sequence of the net (admit, claim, pay, lapse, no seat in time). All three runs conform: every step enabled, both invariants held after every step, final marking fully resolved (21, 20 and 23 transitions). A copy of run 1 with one abandonment record removed is rejected.
+- **Conformance with the Petri net:** `research/ticket-rush/conformance.py` replays each run as a firing sequence of the net (admit, claim, pay, lapse, no seat in time). All runs conform: every step enabled, both invariants held after every step, final marking fully resolved (21, 20, 23, 24 and 24 transitions). A copy of run 1 with one abandonment record removed is rejected.
 - **Regression:** all 7 CI check jobs pass; Dining Philosophers (identical to the baseline run), P1 Tutorial, Extra Fork Child, Rendezvous, Loan Compensation (signals) and Emergency Department run as before. The new code only acts when a model has a pool join or a timeout route.
 
 ## Version 1: known limits

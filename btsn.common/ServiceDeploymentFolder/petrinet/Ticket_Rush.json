@@ -81,6 +81,23 @@
       "portSlot": 0,
       "instance": "SoldOut1",
       "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P5",
+      "service": "StochasticService",
+      "operation": "processToken",
+      "returnAttribute": "seat",
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "SeatRelease1",
+      "invocationAdapter": "boolean-token"
     }
   ]
 }

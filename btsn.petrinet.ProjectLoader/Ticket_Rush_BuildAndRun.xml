@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Ticket rush: 8 buyers meet 3 seats at two Box Offices (pool joins).
+<!-- Ticket rush: two processes meet. 3 seats are released to two Box Offices, 8 buyers arrive; pool joins pair them.
      Run:     ant -f Ticket_Rush_BuildAndRun.xml        (add -Dhost.address=127.0.0.1 to run every host on this machine)
      Analyse: ant -f Ticket_Rush_BuildAndRun.xml analyse -->
 <project name="Ticket_Rush_BuildAndRun" default="run-complete-workflow" basedir=".">
@@ -9,15 +9,15 @@
     <property name="rule.version" value="v001"/>
     <property name="query.version" value="v001,v002"/>
 
-    <!-- SEATS sets the supply once: two seats at Box Office A (P2), one at Box Office B (P3).
-         Seats wait in their supply; their lifetime only bounds the run. -->
+    <!-- SEATS: the seat-release process. Two seats at the start and one 1.5 s later; Seat Release (P5) sends each
+         to Box Office A or B, where it waits in that office's supply for a buyer. Seats never expire while they wait;
+         their lifetime only bounds the run. -->
     <property name="eg1.id" value="SEATS"/>
     <property name="eg1.version" value="v001"/>
-    <property name="eg1.place" value="P2_Place"/>
+    <property name="eg1.place" value="P5_Place"/>
     <property name="eg1.operation" value="processToken"/>
     <property name="eg1.trigger.file" location="../btsn.common.eventgenerators/EventTriggeringFile/Ticket_Rush_Seats.csv"/>
     <property name="eg1.tokens" value="3"/>
-    <property name="eg1.marking" value="P2_Place.processToken=seat,seat;P3_Place.processToken=seat"/>
     <property name="eg1.expire" value="30000"/>
 
     <!-- BUYERS: eight buyers, one every 250 ms, each admitted to one Box Office.
@@ -32,8 +32,8 @@
 
     <property name="token.count" value="8"/>
 
-    <!-- Hosts: Admission, Box Office A, Box Office B, Sold Out -->
-    <property name="hosts" value="P1,P2,P3,P4"/>
+    <!-- Hosts: Admission, Box Office A, Box Office B, Sold Out, Seat Release -->
+    <property name="hosts" value="P1,P2,P3,P4,P5"/>
 
     <import file="../btsn.services/process-runtime.xml"/>
 </project>

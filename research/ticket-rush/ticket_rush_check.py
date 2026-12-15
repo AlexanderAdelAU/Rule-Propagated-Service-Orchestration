@@ -1,7 +1,8 @@
 """
 Ticket rush: exhaustive state-space check of the Petri net, and its place invariants.
 
-Tokens carry identities (coloured net): seats 1..N with a home Box Office, buyers 1..B.
+Tokens carry identities (coloured net): seats 1..N, buyers 1..B. Seats start unreleased and are released
+to one Box Office each by the seat-release process (as in the RPSO model).
 Every interleaving is explored; timeouts may fire at any moment (no clocks), so the
 safety results hold whatever the timing.
 
@@ -19,7 +20,7 @@ def run(variant, seat_home, buyers, offices):
     seats = list(seat_home)
     init = Counter()
     for s in seats:
-        init[('seat', s, 'supply', seat_home[s])] += 1
+        init[('seat', s, 'unreleased')] += 1
     for b in buyers:
         init[('buyer', b, 'waiting')] += 1
 
@@ -31,6 +32,10 @@ def run(variant, seat_home, buyers, offices):
         toks = [t for t, n in m.items() if n]
         for t in toks:
             kind = t[0]
+            if kind == 'seat' and t[2] == 'unreleased':
+                for k in offices:
+                    n = m.copy(); n[t] -= 1; n[('seat', t[1], 'supply', k)] += 1
+                    out.append((f'release seat {t[1]} to office {k}', n))
             if kind == 'buyer' and t[2] == 'waiting':
                 b = t[1]
                 if variant == 'inclusive':
@@ -45,7 +50,7 @@ def run(variant, seat_home, buyers, offices):
             if kind == 'buyer' and t[2] == 'queue':
                 b, k = t[1], t[3]
                 for s_tok in toks:
-                    if s_tok[0] == 'seat' and s_tok[3] == k:
+                    if s_tok[0] == 'seat' and s_tok[2] == 'supply' and s_tok[3] == k:
                         s = s_tok[1]
                         n = m.copy(); n[t] -= 1; n[s_tok] -= 1; n[('pair', b, s, 'held', k)] += 1
                         out.append((f'claim: buyer {b} + seat {s} at office {k}', n))
@@ -57,7 +62,7 @@ def run(variant, seat_home, buyers, offices):
                 out.append((f'pay: buyer {b} buys seat {s}', n))
                 n = m.copy(); n[t] -= 1; n[('seat', s, 'supply', k)] += 1; n[('buyer', b, 'lapsed')] += 1
                 out.append((f'timeout: hold of seat {s} by buyer {b} lapses', n))
-                if variant == 'reissue':
+                if variant == 'reissue':  # a Box Office re-creates a seat it thinks is lost
                     if not m[('seat', s, 'supply', k)]:
                         n = m.copy(); n[('seat', s, 'supply', k)] += 1
                         out.append((f're-issue seat {s} (presumed lost)', n))
@@ -109,7 +114,7 @@ def run(variant, seat_home, buyers, offices):
                 parent[nk] = (k, label)
                 queue.append(n)
 
-    print(f'\n=== {variant}: {len(seats)} seats {dict(Counter(seat_home.values()))} over offices {offices}, {len(buyers)} buyers ===')
+    print(f'\n=== {variant}: {len(seats)} seats released to any of offices {offices}, {len(buyers)} buyers ===')
     print(f'reachable states: {len(parent)}   transitions explored: {edges}   end states: {len(terminals)}')
     def show(found, title):
         k, p = found
@@ -141,11 +146,13 @@ def run(variant, seat_home, buyers, offices):
                 ok = False
             if t[0] == 'pair' and t[3] != 'sold':
                 ok = False
+            if t[0] == 'seat' and t[2] == 'unreleased':
+                ok = False
         if not ok:
             stuck += 1
         sold = sum(n for t, n in m.items() if t[0] == 'pair' and t[3] == 'sold')
         sold_counts[sold] += 1
-        if any(t[0] == 'seat' and n for t, n in m.items()) and any(t[0] == 'buyer' and t[2] == 'soldout' and n for t, n in m.items()):
+        if any(t[0] == 'seat' and t[2] == 'supply' and n for t, n in m.items()) and any(t[0] == 'buyer' and t[2] == 'soldout' and n for t, n in m.items()):
             early_soldout += 1
     print(f'end states with a buyer or a hold left unresolved: {stuck}')
     print(f'end states by seats sold: {dict(sorted(sold_counts.items()))}')
@@ -156,8 +163,9 @@ def run(variant, seat_home, buyers, offices):
 
 def invariants():
     print('\n=== Place invariants of the uncoloured net (one Box Office) ===')
-    places = ['Waiting', 'Queue', 'Supply', 'Held', 'Sold', 'SoldOut', 'Lapsed']
+    places = ['Unreleased', 'Waiting', 'Queue', 'Supply', 'Held', 'Sold', 'SoldOut', 'Lapsed']
     trans = {
+        'release':    {'Unreleased': -1, 'Supply': +1},
         'admit':      {'Waiting': -1, 'Queue': +1},
         'claim':      {'Queue': -1, 'Supply': -1, 'Held': +1},
         'pay':        {'Held': -1, 'Sold': +1},
@@ -166,7 +174,7 @@ def invariants():
     }
     # A held/sold token is a (buyer, seat) pair, so it counts once for seats and once for buyers.
     named = {
-        'seats:  Supply + Held + Sold = N': {'Supply': 1, 'Held': 1, 'Sold': 1},
+        'seats:  Unreleased + Supply + Held + Sold = N': {'Unreleased': 1, 'Supply': 1, 'Held': 1, 'Sold': 1},
         'buyers: Waiting + Queue + Held + Sold + SoldOut + Lapsed = B':
             {'Waiting': 1, 'Queue': 1, 'Held': 1, 'Sold': 1, 'SoldOut': 1, 'Lapsed': 1},
     }

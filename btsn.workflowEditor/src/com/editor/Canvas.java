@@ -3420,10 +3420,47 @@ public class Canvas extends JPanel {
      * The places that feed a join, each with the join input its arc fills (for advice only: nothing is changed): the k-th arc into the join (in the order
      * drawn, generators aside) fills its place's k-th input, as the hosts assign them.
      */
+    /**
+     * A pool join pairs tokens by input name, whichever arc they come by: several arcs may fill one input (new seats
+     * and seats handed back). Each place feeding it must return one of its place's inputs, every input must be fed,
+     * and the pool input must be one of them.
+     */
+    List<String> poolJoinMismatches(ProcessElement join) {
+        List<String> errors = new ArrayList<>();
+        ProcessElement place = null;
+        for (Arrow out : arrows) if (out.getSource() == join && out.getTarget() != null && out.getTarget().getType() == ProcessElement.Type.PLACE) place = out.getTarget();
+        if (place == null || place.getServiceOperations().isEmpty()) return errors;
+        java.util.Set<String> inputs = new java.util.LinkedHashSet<>();
+        for (ServiceArgument input : place.getServiceOperations().get(0).getArguments()) inputs.add(input.getName());
+        if (!inputs.contains(join.getPool()))
+            errors.add(join.getLabel() + " is a pool join for " + join.getPool() + ", but " + place.getLabel() + " has no input named " + join.getPool()
+                + ". Add it to " + place.getLabel() + "'s Inputs field, or name the pool after one of its inputs (" + String.join(", ", inputs) + ").");
+        java.util.Set<String> fed = new java.util.HashSet<>();
+        for (Arrow in : arrows) {
+            if (in.getTarget() != join || in.getSource() == null || in.getSource().getType() == ProcessElement.Type.EVENT_GENERATOR) continue;
+            for (Arrow feed : arrows) {
+                ProcessElement feeder = feed.getTarget() == in.getSource() ? feed.getSource() : null;
+                if (feeder == null || feeder.getType() != ProcessElement.Type.PLACE) continue;
+                for (ServiceOperation op : feeder.getServiceOperations()) {
+                    if (inputs.contains(op.getReturnAttribute())) fed.add(op.getReturnAttribute());
+                    else errors.add(feeder.getLabel() + " feeds the pool join " + join.getLabel() + " but returns " + op.getReturnAttribute()
+                        + ", which is not one of " + place.getLabel() + "'s inputs (" + String.join(", ", inputs) + "). A pool join takes its inputs by name: "
+                        + "type one of them in " + feeder.getLabel() + "'s Returns field.");
+                }
+            }
+        }
+        for (String input : inputs)
+            if (!fed.contains(input))
+                errors.add("No place feeds " + place.getLabel() + "'s input " + input + " at the pool join " + join.getLabel()
+                    + ": nothing would ever be paired there. Draw an arc into " + join.getLabel() + " from a place that returns " + input + ".");
+        return errors;
+    }
+
     public Map<ProcessElement, String> joinSlots() {
         Map<ProcessElement, String> slots = new java.util.LinkedHashMap<>();
         for (ProcessElement join : elements) {
             if (join.getType() != ProcessElement.Type.TRANSITION || !"JoinNode".equals(join.getNodeType())) continue;
+            if (!join.getPool().isEmpty()) continue;    // a pool join takes its inputs by name, not by arc order
             ProcessElement place = null;
             for (Arrow out : arrows) if (out.getSource() == join && out.getTarget() != null && out.getTarget().getType() == ProcessElement.Type.PLACE) place = out.getTarget();
             if (place == null || place.getServiceOperations().isEmpty()) continue;
@@ -3620,6 +3657,7 @@ public class Canvas extends JPanel {
         List<String> errors = new ArrayList<>();
         for (ProcessElement join : elements) {
             if (join.getType() != ProcessElement.Type.TRANSITION || !"JoinNode".equals(join.getNodeType())) continue;
+            if (!join.getPool().isEmpty()) { errors.addAll(poolJoinMismatches(join)); continue; }
             int arcs = 0;
             for (Arrow in : arrows)
                 if (in.getTarget() == join && in.getSource() != null && in.getSource().getType() != ProcessElement.Type.EVENT_GENERATOR) arcs++;

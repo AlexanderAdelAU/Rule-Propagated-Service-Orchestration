@@ -191,8 +191,8 @@
     {
       "id": "SEATS",
       "type": "EVENT_GENERATOR",
-      "x": 420,
-      "y": 250,
+      "x": 40,
+      "y": 420,
       "width": 24,
       "height": 60,
       "label": "SEATS",
@@ -316,6 +316,58 @@
       "node_type": "TerminateNode",
       "node_value": "TERMINATE_NODE",
       "transition_type": "Other"
+    },
+    {
+      "id": "T_in_P5",
+      "type": "TRANSITION",
+      "x": 120,
+      "y": 420,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P5",
+      "rotation": 0.0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "100"
+    },
+    {
+      "id": "P5",
+      "type": "PLACE",
+      "x": 190,
+      "y": 425,
+      "width": 50,
+      "height": 50,
+      "label": "Seat Release",
+      "service": "StochasticService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "seat",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "SeatRelease1"
+    },
+    {
+      "id": "T_out_P5",
+      "type": "TRANSITION",
+      "x": 280,
+      "y": 420,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P5",
+      "rotation": 0.0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
     }
   ],
   "arrows": [
@@ -360,24 +412,6 @@
       "guardCondition": "DECISION_EQUAL_TO",
       "decision_value": "false",
       "endpoint": ""
-    },
-    {
-      "source": "SEATS",
-      "target": "T_in_P2",
-      "label": "",
-      "guardCondition": "",
-      "decision_value": "",
-      "endpoint": "",
-      "tokens": 2
-    },
-    {
-      "source": "SEATS",
-      "target": "T_in_P3",
-      "label": "",
-      "guardCondition": "",
-      "decision_value": "",
-      "endpoint": "",
-      "tokens": 1
     },
     {
       "source": "T_in_P2",
@@ -482,11 +516,53 @@
       "guardCondition": "DECISION_EQUAL_TO",
       "decision_value": "true",
       "endpoint": ""
+    },
+    {
+      "source": "SEATS",
+      "target": "T_in_P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": "",
+      "connection_type": "NETWORK",
+      "availability": 1.0
+    },
+    {
+      "source": "T_in_P5",
+      "target": "P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P5",
+      "target": "T_out_P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P5",
+      "target": "T_in_P2",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P5",
+      "target": "T_in_P3",
+      "label": "false",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "false",
+      "endpoint": ""
     }
   ],
   "textElements": [
     {
-      "text": "Ticket rush: buyers meet seats at two Box Offices (pool joins); a buyer not paired before its lifetime runs out is told Sold Out (timeout route). Sold = true; abandoned (false) returns the seat to its supply and the buyer lapses.",
+      "text": "Ticket rush: two processes meet. Seat Release sends each seat to Box Office A or B; Admission sends each buyer to one Box Office. Pool joins pair them; a buyer not paired in time is told Sold Out (timeout route). Sold = true; abandoned (false) returns the seat and the buyer lapses.",
       "x": 40,
       "y": 20
     }
