@@ -289,7 +289,10 @@ class ServiceThread implements Runnable {
 						}
 						public void renamed(int oldId, int newId, String place) { instrumentTokenRenamed(oldId, newId, place); }
 						public void repeated(int tokenId, String place) { instrumentRepeatDiscarded(tokenId, place); }
-						public boolean joinWaitingFor(int tokenId) { return argValPriorityMap.containsKey(mapFromSequenceID(tokenId)); }
+						public boolean joinWaitingFor(int tokenId, String attribute) {
+                            java.util.Set<String> missing = missingJoinInputs.get(mapFromSequenceID(tokenId));
+                            return missing != null && missing.contains(attribute);
+                        }
 					});
 					thread.start();
 					logger.info("EventReactor started successfully on attempt " + attempt);
@@ -438,7 +441,8 @@ class ServiceThread implements Runnable {
 			argValPriorityMap.clear();
 			sequenceIDJoinWindow.clear();
 			joinExpectedCounts.clear();  // FIX: Clear expected counts map
-			joinContributions.clear();   // FIX: Clear contributions map
+			joinContributions.clear();
+			missingJoinInputs.clear();   // FIX: Clear contributions map
 			ruleBases.clear();
 			logger.info("ServiceThread shutdown completed");
 		} catch (Exception e) {
@@ -882,6 +886,7 @@ class ServiceThread implements Runnable {
 	            
 	            contribution.attributes.put(payloadAttributeName, payloadAttributeValue);
 	            contribution.held.addAll(heldIds(headerMap.get(HELD_IDS), currentForkNumber));
+            contribution.allocationPool = headerMap.get(ALLOCATION_POOL);
 	            contribution.origin = TokenNumbers.normalise(headerMap.get(TokenNumbers.ORIGIN));
 	            // The numbers now waiting at this join, as the reactor sees them when the next token arrives.
 	            java.util.concurrent.ConcurrentHashMap<Integer, String> waiting =
@@ -890,7 +895,14 @@ class ServiceThread implements Runnable {
 	            for (int spare : contribution.held)
 	                if (spare != currentForkNumber) waiting.putIfAbsent(spare, TokenNumbers.HELD + currentForkNumber);
 
-	            // Process joins based on configuration (OPTIMIZED or SEQUENTIAL mode)
+	            // Only a real, incomplete T_in join can request overflow, and only
+            // for a canonical input it has not yet received.
+            java.util.Set<String> missing = new java.util.HashSet<>(inputCollection);
+            missing.removeAll(argValPriorityMap.get(joinID).keySet());
+            if (missing.isEmpty()) missingJoinInputs.remove(joinID);
+            else missingJoinInputs.put(joinID, java.util.Set.copyOf(missing));
+
+            // Process joins based on configuration (OPTIMIZED or SEQUENTIAL mode)
 	            List<Integer> sortedKeys = argValPriorityMap.keySet().stream().sorted().collect(Collectors.toList());
 
 	            if (enableCompletedJoinPriority) {
@@ -1164,6 +1176,19 @@ class ServiceThread implements Runnable {
 	    }
 	    // The survivor holds every number the join consumed, so a later fork hands those back out.
 	    headerMap.put(HELD_IDS, formatHeldIds(held, continuingTokenId));
+        List<String> allocations = new ArrayList<>();
+        if (contributions != null)
+            for (JoinContribution contrib : contributions) allocations.add(contrib.allocationPool);
+        try {
+            headerMap.put(ALLOCATION_POOL, TransitionHandler.mergeAllocationPools(continuingTokenId, held, allocations));
+        } catch (TransitionHandler.ForkAllocationException invalid) {
+            logger.error("Join allocation rejected: " + invalid.getMessage());
+            if (contributions != null)
+                for (JoinContribution contrib : contributions)
+                    instrumentTokenFailed(contrib.forkNumber, serviceName, invalid.getMessage());
+            safeCleanupJoin(joinKey);
+            return;
+        }
 	    // It keeps its own stamp (the header in hand is the last arrival's).
 	    String survivorOrigin = "";
 	    if (contributions != null)
@@ -1190,6 +1215,7 @@ class ServiceThread implements Runnable {
 	    sequenceIDJoinWindow.remove(joinKey);
 	    joinContributions.remove(joinKey);  // Clean up fork tracking
 	    waitingAtJoin.remove(joinKey);
+	    missingJoinInputs.remove(joinKey);
 	    joinExpectedCounts.remove(joinKey);  // FIX: Clean up expected count for this join
 	    logger.debug("ORCHESTRATOR: Cleaned up join " + joinKey);
 	}
@@ -1327,6 +1353,9 @@ class ServiceThread implements Runnable {
 					putServicePerformanceData(sequenceID);
 				}
 
+			} catch (TransitionHandler.ForkAllocationException e) {
+				logger.error("Fork allocation rejected: " + e.getMessage());
+				instrumentTokenFailed(phaseSequenceID, serviceName, e.getMessage());
 			} catch (ServiceHelper.ServiceInvocationException e) {
 				logger.error("Error processing control node of type: " + nodeType, e);
 				instrumentTokenFailed(phaseSequenceID, serviceName, e.reason());
@@ -2156,6 +2185,7 @@ class ServiceThread implements Runnable {
 	    final java.util.TreeSet<Integer> held = new java.util.TreeSet<>();
 	    /** The stamp its fork gave it (TokenNumbers.ORIGIN); empty for a token an event generator made. */
 	    String origin = "";
+	    String allocationPool;
 	    
 	    JoinContribution(int forkNumber, long workflowStartTime) {  
 	        this.forkNumber = forkNumber;
@@ -2182,6 +2212,9 @@ class ServiceThread implements Runnable {
 	 * and that its survivor carries until a fork hands them out again. Absent or empty: only its own number.
 	 */
 	static final String HELD_IDS = "heldIds";
+	/** Unissued suffixes owned by this token, encoded as a hex bit mask. */
+	static final String ALLOCATION_POOL = "allocationPool";
+	private final ConcurrentHashMap<Integer, java.util.Set<String>> missingJoinInputs = new ConcurrentHashMap<>();
 
 	/** The numbers a token holds: its own, plus those listed in its heldIds header. */
 	static java.util.TreeSet<Integer> heldIds(String header, int own) {

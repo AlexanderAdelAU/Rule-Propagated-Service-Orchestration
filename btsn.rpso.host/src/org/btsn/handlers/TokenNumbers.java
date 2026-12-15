@@ -9,11 +9,9 @@ import org.btsn.utils.XPathHelperCommon;
 /**
  * Keeps the token numbers waiting at a place unique.
  *
- * A fork after a join hands back the numbers the join consumed, so live tokens normally never share a number.
- * The exception is a fork with more outputs than its join consumed: its extra children take the next numbers,
- * which another live token may still hold. When such a duplicate reaches a place where its twin is waiting
- * (queued, or held at a join), the place gives the newer arrival a number not in use there, and records the
- * rename, instead of letting one replace the other.
+ * Managed tokens carry disjoint allocation pools. A local identity conflict is rejected, not renamed,
+ * because local renaming could violate distributed ownership. The renumber helper remains for legacy
+ * packets without an allocation pool; these are not a globally safe allocation protocol.
  *
  * Each token a fork creates carries a stamp (header field origin). The same token delivered twice has the same
  * stamp and is discarded as a repeat; a different token under the same number has a different stamp and is renamed.
