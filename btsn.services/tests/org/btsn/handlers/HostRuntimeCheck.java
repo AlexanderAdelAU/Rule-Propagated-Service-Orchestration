@@ -47,6 +47,7 @@ public final class HostRuntimeCheck {
             unreadablePacketsDoNotStopTheReactor();
             if (args.length > 1) rememberedQueriesMatchJdrew(Files.readString(Path.of(args[1])));
             ruleNamesStayInTheirFolder();
+            runtimeSemanticsReview();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -205,6 +206,67 @@ public final class HostRuntimeCheck {
             check(RuleHandler.isSafeName(ok), "accepted: " + ok);
         for (String bad : new String[] { null, "", " ", "..", "../../etc", "a/b", "a\\b", "C:x", "v001/../..", "x\u0000y", "p\nq" })
             check(!RuleHandler.isSafeName(bad), "refused: " + bad);
+    }
+
+    /**
+     * Review-only assertions: run all three probes before reporting a failure.
+     * The queue probe tests the claimed one-extra-per-waiting-join bound, not
+     * whether overflow should be permitted as an architectural policy.
+     */
+    static void runtimeSemanticsReview() throws Exception {
+        List<String> violations = new ArrayList<>();
+        TransitionHandler.ForkNumbers first = TransitionHandler.forkNumbers(1060000, "", 2);
+        TransitionHandler.ForkNumbers nested = TransitionHandler.forkNumbers(first.ids[0], first.held[0], 2);
+        java.util.Set<Integer> live = new java.util.HashSet<>();
+        live.add(first.ids[1]); // sibling remains in flight elsewhere
+        for (int id : nested.ids) {
+            if (!live.add(id)) violations.add("nested fork duplicates live token " + id
+                + " (sibling still in flight)");
+        }
+        // A fork at the edge of a family must either allocate within that family
+        // or reject explicitly. It must not issue a number in the next family.
+        try {
+            TransitionHandler.ForkNumbers edge = TransitionHandler.forkNumbers(1060099, "", 2);
+            for (int id : edge.ids) {
+                if (id - id % 100 != 1060000)
+                    violations.add("fork crossed workflow family boundary: " + id);
+            }
+        } catch (IllegalArgumentException | IllegalStateException rejected) {
+            System.out.println("Boundary fork explicitly rejected: " + rejected.getMessage());
+        }
+
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        try {
+            // Model one waiting join. This is deliberately a controlled listener
+            // fixture, not a claim that a real ServiceThread join has executed.
+            reactor.setTokenNumberListener(new EventReactor.TokenNumberListener() {
+                public Map<Integer, String> waitingAtJoins() { return Map.of(1070001, "waiting"); }
+                public void renamed(int oldId, int newId, String place) {}
+                public void repeated(int tokenId, String place) {}
+                public boolean joinWaitingFor(int tokenId) {
+                    return tokenId - tokenId % 100 == 1070000;
+                }
+            });
+            // A small queue makes this deterministic without changing settings on disk.
+            java.lang.reflect.Field capacity = EventReactor.class.getDeclaredField("MAXQUEUE");
+            capacity.setAccessible(true);
+            capacity.setInt(reactor, 2);
+            reactor.putScheduledToken(packet(1080001, "{}", false));
+            reactor.putScheduledToken(packet(1080101, "{}", false));
+            check(reactor.getQueueSize() == 2, "review fixture fills two queue positions");
+            reactor.putScheduledToken(packet(1070002, "{}", false));
+            reactor.putScheduledToken(packet(1070003, "{}", false));
+            reactor.putScheduledToken(packet(1070004, "{}", false));
+            if (reactor.getQueueSize() > 3)
+                violations.add("one waiting join: capacity 2, allowed at most 3, actual "
+                    + reactor.getQueueSize());
+        } finally {
+            reactor.shutdown();
+        }
+        for (String violation : violations) System.err.println("RUNTIME REVIEW: " + violation);
+        check(violations.isEmpty(), "runtime semantics review: " + violations);
     }
 
     static boolean throwsNoSuchElement(org.btsn.utils.OOjdrewAPI engine) {
