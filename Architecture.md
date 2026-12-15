@@ -312,6 +312,38 @@ from 1,000,000 and v002 from 2,000,000. Each workflow takes a block of 10,000, s
 1030000 is the fourth workflow of v001, and 1030001 and 1030002 are the children of its
 fork. A join waits for the children of one workflow in one version.
 
+### What a Place can see: no shared workflow context
+
+The business data a token carries is the result of the Place it has just left. Each Place's
+result replaces the token's value; earlier results are not accumulated on the token. There is
+no shared workflow context either: no store from which a later Place can read what an earlier
+Place produced, and no central engine holding one. **A Place sees only what arrives on its
+arcs.**
+
+To use earlier data later, feed it forward: a T_out with the fork role sends a copy of the
+token down a side arc to a T_in with the join role further on. That join waits until the
+complementary data, the main path's token, has also arrived, and then hands the Place both
+inputs together.
+
+```mermaid
+flowchart LR
+    P1(("P1")) --> F["T_out<br/>role: fork"]
+    F --> P2(("P2")) --> J["T_in<br/>role: join"]
+    F -- "fed forward" --> J
+    J --> P3(("P3"))
+```
+
+Here P3 receives P1's result and P2's result. `Extra_Fork_Child_Workflow` in
+`btsn.common/ProcessDefinitionFolder/petrinet/Workflow` has this shape. A merge is
+different: it passes on whichever token arrives and combines nothing. In the healthcare
+model, Treatment's T_in is a merge, so Treatment receives either Triage's result (simple
+cases, sent straight on by Triage's gateway) or Diagnosis's result, each as a token of its
+own; the two are never combined.
+
+Every data dependency is therefore an arc in the model. It can be seen in the drawing,
+followed in a replay, and checked, and the hosts share no state: this is what lets a
+process run with no central engine.
+
 ## A run, phase by phase
 
 `process-runtime.xml` runs every launcher, whether written by hand or by the editor:
