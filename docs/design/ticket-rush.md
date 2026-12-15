@@ -1,0 +1,115 @@
+# Design note: the ticket rush
+
+Status: draft for discussion. No runtime code is written until the open questions are settled.
+
+## Goal
+
+- A case study everyone knows: N seats, many more buyers, several Box Office hosts, no central lock.
+- Claims to demonstrate:
+  - **Safety:** no seat is ever sold twice.
+  - **Progress:** every buyer gets a ticket or a "sold out" answer, and every seat ends up sold or back in a supply.
+- Showcase line: correct by construction, visible in execution.
+
+## Why RPSO (the attribution)
+
+- The model is what runs: coordination exists only as rules derived from the model, so properties proved on the model hold in the deployment.
+- Small, fixed set of control roles: the generic host's token handling is verified once and every model inherits it.
+- Ownership by possession: whoever holds seat 17's token holds seat 17; each fact has exactly one writer.
+- Runs are recorded in the model's terms: every seat can be audited by token number.
+
+## What the runtime does today
+
+- **`notAfter`** is an absolute time (epoch ms) set by the token generator (`token.expire`).
+- **Queue:** `Scheduler` marks a token past `notAfter` as `EXPIRED`; `EventReactor` drops it and reports the drop.
+- **Join:** a waiting join expires only when another token arrives and the join map is scanned (lazy). Expired contributions are recorded as FAILED ("expired ... while waiting at the join").
+- **Join pairing:** the join key is the token number rounded down to 100, so a join pairs tokens of one workflow family only.
+- **One value per input name:** a second token with the same input name in the same family is ignored (`putIfAbsent`), with no report.
+- **Dormant "Expired" control role:** `ServiceThread` dispatches node type `Expired` to `processExpiredType`, which records an exit and routes on with value "null". No model or editor uses it.
+- **`FeedFwdNode`** exists in the dispatch, for feed-forward, and is not named in Architecture.md.
+
+## The model
+
+- **SEATS generator:** the initial supply, one token per seat (seat IDs 1..N), split across Box Office hosts.
+- **BUYERS generator:** buyer requests at a chosen rate.
+- **Admission:** an XOR gateway spreads buyers across Box Offices (not inclusive: it must never copy a buyer).
+- **Purchase Node per Box Office:**
+  - T_in, pool join: pairs one request with one seat.
+  - Place: records "seat s held for buyer b", keyed by token number.
+  - T_out: edge to Pay, which turns the hold into a sale.
+- **Timeout routes:**
+  - Buyer request not paired before its `notAfter`: route to SoldOut, which answers the buyer.
+  - Hold not paid before its lease deadline: route the seat back to its supply.
+- **Count process,** launched by a signal when the batch is settled:
+  - fork to every Box Office; each returns the seat IDs it holds in supply and has sold;
+  - join and compare with the full seat list: missing = lost, duplicated = dual-write fault.
+  - Runs when tickets issued + sold-out answers = buyers, or at the last lease deadline at the latest.
+
+## Feature 1: timeout routes (`notAfter` gets a destination)
+
+- An arc from a T_in marked "on timeout" (dashed, clock symbol in the editor), compiled into the rules like a guarded route.
+- No timeout arc: the current behaviour stays (drop and report).
+- **Active timer:** a sweep on each host fires expiry even when no other token arrives. Lazy expiry cannot route the last token of a run.
+- **A timed-out join sends one token** carrying the inputs that did arrive plus the names of the missing ones.
+- **Recording:** a TIMEOUT event per token, so the analysis counts timeouts as outcomes, not losses.
+- **Retry guard:** a timeout route back to the same Node needs a retry count or a fresh lifetime rule.
+- Candidate implementation: build on the dormant `Expired` dispatch.
+
+## Feature 2: pool join
+
+- A T_in control role that pairs tokens across workflow families, first in, first out per input name.
+- Seats in a supply do not expire; requests keep their `notAfter` (timeout route = sold out).
+- The paired token continues as the buyer's workflow and records the seat's token number as held.
+- Pairing sets a fresh `notAfter` on the held seat: the lease.
+- Second tokens with the same input name queue instead of being ignored.
+
+## Feature 3: resource-path check (model level)
+
+- Mark resource tokens in the model (the seat generator, or the arcs they use).
+- Check that every role on a resource path is one in, one out: edge, XOR, merge, join, pool join.
+- Reject a fork, or an inclusive gateway, on a resource path: either would copy a seat.
+- This makes the place invariant (supply + held + sold = N) hold for every model that passes.
+
+## Feature 4: seat audit (analysis)
+
+- Per seat: the trace from supply to its final position, with exactly one final position.
+- Lost seat: named, with the last place and hop where it was seen.
+- Reconciliation: every "sold" row in a Box Office database matches exactly one token trace ending at Sold.
+
+## Leases and clocks
+
+- `notAfter` is set on one host's clock and checked on another's, so clock drift already matters today.
+- Re-issuing a seat that looks lost is safe only after its lease deadline plus a margin larger than the drift.
+- The clock-alignment analysis measures the drift in each run, so a run can show the margin held.
+
+## Proof plan
+
+- **Model:** place invariant supply + held + sold = N, proved per seat (seats do not interact); confirmed in Workcraft on the exported seat net.
+- **Protocol:** TLA+ specification of Box Offices, holders and buyers over a network that loses, delays, reorders and duplicates messages, with leases and a drift bound; TLC checks NoDoubleSale for a small case.
+  - Run it twice: margin > drift passes; margin < drift gives the overselling trace.
+- **Implementation:** trace checking of each recorded run against the model, fault-injection runs (drop, duplicate, delay, kill a host, skew clocks), and the seat audit.
+- **Obligations behind the attribution:** each control role defined as a Petri-net pattern; rule generation shown to preserve the model; the generic host shown to conserve tokens.
+
+## Known weak spots (to state openly)
+
+- A Place's database write and its token send are not atomic (dual write). Remedies: writes keyed by token number, and the outbox pattern for resource-handling services.
+- A seat token lost in transit is only recovered through the lease; the Count names it after the run.
+- A global count is exact only when no seat is in transit: when the batch is settled or the last lease has passed.
+
+## Build order
+
+1. TLA+ specification of the lease protocol (no runtime change; settles the timing rules).
+2. Timeout routes, with the active sweep and TIMEOUT recording.
+3. Pool join.
+4. Resource-path check in the editor and the rule checks.
+5. Seat audit and the Count process.
+6. Ticket-rush model, launcher, recorded runs and the article.
+
+## Open questions for Alex
+
+- Timeout routes: an "on timeout" arc, or reuse and extend the dormant `Expired` role?
+- Should a timed-out join send one token with the partial inputs, or each waiting token on its own?
+- Sweep interval for the active timer?
+- Pool join: a new role name, or a setting on the existing join?
+- How to mark resource tokens: on the generator or on the arcs?
+- Lease length and drift margin: per model, or per generator?
+- Should the "ignored second token at a join" be reported now, independently of this work?
