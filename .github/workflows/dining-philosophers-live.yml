@@ -1,0 +1,100 @@
+name: Dining Philosophers live runtime check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dining-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Ant
+        run: sudo apt-get update && sudo apt-get install --yes ant
+      - name: Run the actual five-host Dining Philosophers launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
+          mkdir -p ci-dining
+          launcher=btsn.petrinet.ProjectLoader/Dining_Philosophers_BuildAndRun.xml
+          # The desktop launcher deliberately leaves its JVMs running after collection.
+          # Start in a separate process group; stop it only after the collection marker.
+          setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
+            -Doutput.dir="$PWD/ci-dining" -Dservice.startup.seconds=10 \
+            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 \
+            > ci-dining/launcher.log 2>&1 &
+          launcher_pid=$!
+          cleanup() {
+            kill -TERM -- "-$launcher_pid" 2>/dev/null || true
+            for i in {1..15}; do
+              kill -0 -- "-$launcher_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$launcher_pid" 2>/dev/null || true
+            wait "$launcher_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 480))
+          until grep -Fq 'RUN FINISHED: every phase is done and Monitor holds the collected records.' ci-dining/launcher.log; do
+            if ! kill -0 "$launcher_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -n 120 ci-dining/launcher.log
+              echo 'Launcher did not finish all three phases and collection.'
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 80 ci-dining/launcher.log
+          cleanup
+          trap - EXIT
+          # Open the real Monitor database only after all JVMs have stopped.
+          ant -noinput -f "$launcher" analyse 2>&1 | tee ci-dining/analysis.log
+          python3 - <<'PY'
+          import pathlib, re
+          report = pathlib.Path('ci-dining/analysis.log').read_text(errors='replace')
+          # The checked-in historical report is NOT used for these assertions.
+          required = {
+              'five initial tokens': r'Marked tokens:\s+5\b',
+              'all five join sites': r'Observed join sites:\s+5\b',
+              'no join-family violations': r'Join-family violations:\s+0\b',
+              'structural result OK': r'Structural result:\s+\[OK\]',
+              'temporal result OK': r'Temporal result:\s+\[OK\]',
+              'five genealogy identities': r'Total Tokens:\s+5\b',
+          }
+          for label, pattern in required.items():
+              if not re.search(pattern, report):
+                  raise AssertionError(f'Missing live-run result: {label}')
+          rounds = {}
+          for p in range(1, 6):
+              match = re.search(rf'\(P{p}_Place\):\s*(\d+)\s+executions', report)
+              if not match or int(match.group(1)) < 2:
+                  raise AssertionError(f'P{p} did not complete repeated rounds')
+              rounds[p] = int(match.group(1))
+          hostlogs = list(pathlib.Path('ci-dining').glob('P*_Place.out.txt'))
+          if len(hostlogs) != 5:
+              raise AssertionError(f'Expected five host logs, got {len(hostlogs)}')
+          for path in hostlogs:
+              log = path.read_text(errors='replace')
+              if re.search(r'conflicting managed token number|Fork allocation rejected|Join allocation rejected|this different token is renamed|Non valid ruleSet', log):
+                  raise AssertionError(f'Runtime identity/version error in {path}')
+          print(f'PASS: live Dining Philosophers; rounds={rounds}; five token identities; five join sites; no identity/version errors')
+          PY
+      - name: Upload live run evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dining-philosophers-live
+          path: ci-dining/
+          if-no-files-found: warn
+          retention-days: 14
