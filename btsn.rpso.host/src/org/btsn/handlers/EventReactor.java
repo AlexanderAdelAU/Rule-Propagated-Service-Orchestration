@@ -625,6 +625,7 @@ public class EventReactor extends Thread {
 		void repeated(int tokenId, String place);
 		/** Whether this place already holds part of a join for the token's workflow family. */
 		default boolean joinWaitingFor(int tokenId) { return false; }
+		default boolean joinWaitingFor(int tokenId, String attribute) { return joinWaitingFor(tokenId); }
 	}
 	private volatile TokenNumberListener tokenNumberListener;
 	public void setTokenNumberListener(TokenNumberListener listener) { this.tokenNumberListener = listener; }
@@ -633,6 +634,30 @@ public class EventReactor extends Thread {
 	private final java.util.Map<Long, Integer> queuedIdByKey = new java.util.HashMap<>();
 	private final java.util.Map<Long, java.util.List<Integer>> queuedSparesByKey = new java.util.HashMap<>();
 	private final java.util.Map<Integer, String> queuedNumbers = new java.util.HashMap<>();
+    private final java.util.Map<Long, Integer> overflowFamilyByKey = new java.util.HashMap<>();
+    private final java.util.Map<Long, String> queuedAttributeByKey = new java.util.HashMap<>();
+
+    /** One concurrent overflow reservation per waiting family, with a place-wide
+     * reserve of at most MAXQUEUE. Total queue occupancy is at most 2*MAXQUEUE. */
+    private boolean canAdmitJoinOverflow(int sid, String packet, TokenNumberListener joins) {
+        int family = sid - sid % 100;
+        if (joins == null || MAXQUEUE <= 0
+                || (long) costKeyTokenMap.size() >= 2L * MAXQUEUE
+                || overflowFamilyByKey.size() >= MAXQUEUE
+                || overflowFamilyByKey.containsValue(family)) return false;
+        try {
+            String attribute = xph.findMultipleXMLItems(packet, "//joinAttribute/*").get("attributeName");
+            if (attribute == null || !joins.joinWaitingFor(sid, attribute)) return false;
+            for (java.util.Map.Entry<Long, Integer> entry : queuedIdByKey.entrySet()) {
+                int id = entry.getValue();
+                if (id - id % 100 == family && attribute.equals(queuedAttributeByKey.get(entry.getKey())))
+                    return false;
+            }
+            return true;
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
 
 	private void reportDrop(String servicePacket, String reason) {
 		DropHandler handler = dropHandler;
@@ -653,11 +678,12 @@ public class EventReactor extends Thread {
 	//	System.out.println("=== END RECEIVED PACKET ===");
 		
 		int queueAction = MAXQUEUE - costKeyTokenMap.size();
+		final String servicePacketForAdmission = servicePacket;
 		ArrayList<Long> pArgs = null;
 		
 		try {
 			TokenNumberListener joins = tokenNumberListener;
-			pArgs = s2.prioritiseToken(queueAction, servicePacket, sid -> joins != null && joins.joinWaitingFor(sid));
+			pArgs = s2.prioritiseToken(queueAction, servicePacket, sid -> canAdmitJoinOverflow(sid, servicePacketForAdmission, joins));
 			
 			// === ADD POST-SCHEDULER DEBUG ===
 			//System.out.println("=== POST-SCHEDULER DEBUG ===");
@@ -706,6 +732,7 @@ public class EventReactor extends Thread {
 		}
 		
 		// Event accepted by Scheduler - now process it
+		String arrivalAttribute;
 		long sid = pArgs.get(1);
 		long costKey = pArgs.get(0);
 		
@@ -717,6 +744,7 @@ public class EventReactor extends Thread {
 			headerMap = xph.findMultipleXMLItems(servicePacket, "//header/*");
 			serviceMap = xph.findMultipleXMLItems(servicePacket, "//service/*");
 			monitorDataMap = xph.findMultipleXMLItems(servicePacket, "//monitorData/*");
+			arrivalAttribute = xph.findMultipleXMLItems(servicePacket, "//joinAttribute/*").get("attributeName");
 
 		} catch (Exception e) {
 			System.out.println("=== EXCEPTION in XPath parsing ===");
@@ -747,6 +775,14 @@ public class EventReactor extends Thread {
 				if (listener != null) listener.repeated(arrivingId, place);
 				return;
 			case DUPLICATE:
+                // A managed number has distributed ownership. Renaming it locally
+                // would invalidate that ownership and might steal another reservation.
+                String allocation = headerMap.get(ServiceThread.ALLOCATION_POOL);
+                if (allocation != null && !allocation.trim().isEmpty()) {
+                    lostEvents++;
+                    reportDrop(servicePacket, "conflicting managed token number " + arrivingId);
+                    return;
+                }
 				int renamed = TokenNumbers.renumber(arrivingId, inUse.keySet());
 				if (renamed < 0) {
 					lostEvents++;
@@ -805,6 +841,8 @@ public class EventReactor extends Thread {
 		costKeyTokenMap.put(costKey, servicePacket);
 		if (arrivingId > 0) {
 			queuedIdByKey.put(costKey, arrivingId);
+			queuedAttributeByKey.put(costKey, arrivalAttribute);
+			if (queueAction <= 0) overflowFamilyByKey.put(costKey, arrivingId - arrivingId % 100);
 			queuedNumbers.put(arrivingId, arrivingOrigin);
 			java.util.List<Integer> spares = new java.util.ArrayList<>();
 			for (int held : ServiceThread.heldIds(headerMap.get(ServiceThread.HELD_IDS), arrivingId))
@@ -873,6 +911,8 @@ public class EventReactor extends Thread {
 		costKey = costKeyTokenMap.firstKey();
 		dataMap.put(costKey, costKeyTokenMap.remove(costKey));
 		Integer leaving = queuedIdByKey.remove(costKey);
+		queuedAttributeByKey.remove(costKey);
+		overflowFamilyByKey.remove(costKey);
 		if (leaving != null) queuedNumbers.remove(leaving);
 		java.util.List<Integer> spares = queuedSparesByKey.remove(costKey);
 		if (spares != null) for (Integer spare : spares) queuedNumbers.remove(spare);

@@ -216,7 +216,7 @@ public final class HostRuntimeCheck {
     static void runtimeSemanticsReview() throws Exception {
         List<String> violations = new ArrayList<>();
         TransitionHandler.ForkNumbers first = TransitionHandler.forkNumbers(1060000, "", 2);
-        TransitionHandler.ForkNumbers nested = TransitionHandler.forkNumbers(first.ids[0], first.held[0], 2);
+        TransitionHandler.ForkNumbers nested = TransitionHandler.forkNumbers(first.ids[0], first.held[0], first.available[0], 2);
         java.util.Set<Integer> live = new java.util.HashSet<>();
         live.add(first.ids[1]); // sibling remains in flight elsewhere
         for (int id : nested.ids) {
@@ -257,14 +257,21 @@ public final class HostRuntimeCheck {
             reactor.putScheduledToken(packet(1080101, "{}", false));
             check(reactor.getQueueSize() == 2, "review fixture fills two queue positions");
             reactor.putScheduledToken(packet(1070002, "{}", false));
-            reactor.putScheduledToken(packet(1070003, "{}", false));
-            reactor.putScheduledToken(packet(1070004, "{}", false));
+            check(reactor.getQueueSize() == 3, "one join partner can use the overflow reservation");
+            reactor.putScheduledToken(packet(1070003, "{}", false).replace("<attributeName>0</attributeName>", "<attributeName>1</attributeName>"));
+            reactor.putScheduledToken(packet(1070004, "{}", false).replace("<attributeName>0</attributeName>", "<attributeName>2</attributeName>"));
             if (reactor.getQueueSize() > 3)
                 violations.add("one waiting join: capacity 2, allowed at most 3, actual "
                     + reactor.getQueueSize());
         } finally {
             reactor.shutdown();
         }
+        // The ownership mask must survive the same XML write/read used by routing.
+        TreeMap<String, String> headers = new TreeMap<>();
+        headers.put(ServiceThread.ALLOCATION_POOL, first.available[0]);
+        String routed = XPH.modifyMultipleXMLItems(packet(first.ids[0], "{}", false), "//header/*", headers);
+        check(first.available[0].equals(XPH.findMultipleXMLItems(routed, "//header/*").get(ServiceThread.ALLOCATION_POOL)),
+            "allocation pool travels in the token header");
         for (String violation : violations) System.err.println("RUNTIME REVIEW: " + violation);
         check(violations.isEmpty(), "runtime semantics review: " + violations);
     }

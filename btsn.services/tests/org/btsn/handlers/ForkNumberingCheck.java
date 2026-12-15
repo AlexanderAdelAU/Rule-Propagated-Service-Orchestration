@@ -19,7 +19,9 @@ public final class ForkNumberingCheck {
     static final class Token {
         private final int id;
         private final String held;
-        Token(int id, String held) { this.id = id; this.held = held; }
+        private final String pool;
+        Token(int id, String held) { this(id, held, null); }
+        Token(int id, String held, String pool) { this.id = id; this.held = held; this.pool = pool; }
         int id() { return id; }
         String held() { return held; }
         @Override public String toString() { return id + (held == null || held.isEmpty() ? "" : "[" + held + "]"); }
@@ -30,6 +32,7 @@ public final class ForkNumberingCheck {
         joinThenForkHandsBackTheConsumedNumbers();
         sparesComeBackAtAWiderFork();
         ringsNeverDuplicate();
+        partitionedOwnershipSurvivesNestedForksAndJoins();
         System.out.println("PASS: " + checks + " fork/join numbering checks");
     }
 
@@ -46,7 +49,12 @@ public final class ForkNumberingCheck {
                     for (int i = 0; i < consumed; i++) in.add(new Token(1000000 + survivor + i, ""));
                     int[] old = new int[width];
                     for (int i = 0; i < width; i++) old[i] = 1000000 + survivor + i;
-                    equal(old, fork(join(in), width), "join of " + consumed + " from " + survivor + ", fork of " + width);
+                    Token joined = join(in);
+                    // In this synthetic isolated workflow these suffixes really are unissued.
+                    java.math.BigInteger free = java.math.BigInteger.ZERO;
+                    for (int suffix = survivor + consumed; suffix <= 99; suffix++) free = free.setBit(suffix - 1);
+                    equal(old, fork(new Token(joined.id, joined.held, free.toString(16)), width),
+                        "join of " + consumed + " from " + survivor + ", fork of " + width);
                 }
     }
 
@@ -110,18 +118,60 @@ public final class ForkNumberingCheck {
         TreeSet<Integer> held = new TreeSet<>();
         for (Token t : inputs) held.addAll(ServiceThread.heldIds(t.held(), t.id()));
         int survivor = inputs.stream().mapToInt(Token::id).min().getAsInt();
-        return new Token(survivor, ServiceThread.formatHeldIds(held, survivor));
+        List<String> pools = new ArrayList<>();
+        for (Token t : inputs) pools.add(t.pool);
+        return new Token(survivor, ServiceThread.formatHeldIds(held, survivor),
+            TransitionHandler.mergeAllocationPools(survivor, held, pools));
     }
 
     static int[] fork(Token parent, int count) {
-        return TransitionHandler.forkNumbers(parent.id(), parent.held(), count).ids;
+        return TransitionHandler.forkNumbers(parent.id(), parent.held(), parent.pool, count).ids;
     }
 
     static Token[] children(Token parent, int count) {
-        TransitionHandler.ForkNumbers numbers = TransitionHandler.forkNumbers(parent.id(), parent.held(), count);
+        TransitionHandler.ForkNumbers numbers = TransitionHandler.forkNumbers(parent.id(), parent.held(), parent.pool, count);
         Token[] out = new Token[count];
-        for (int i = 0; i < count; i++) out[i] = new Token(numbers.ids[i], numbers.held[i]);
+        for (int i = 0; i < count; i++) out[i] = new Token(numbers.ids[i], numbers.held[i], numbers.available[i]);
         return out;
+    }
+
+    /** Exercise arbitrary nested forks, narrower/wider joins and full ownership conservation. */
+    static void partitionedOwnershipSurvivesNestedForksAndJoins() {
+        List<Token> live = new ArrayList<>(Arrays.asList(children(new Token(1090000, ""), 5)));
+        Random random = new Random(31);
+        for (int step = 0; step < 5000; step++) {
+            Set<Integer> owned = new HashSet<>();
+            for (Token token : live) {
+                for (int id : ServiceThread.heldIds(token.held, token.id))
+                    check(id > 1090000 && id < 1090100 && owned.add(id), "unique held identity " + id);
+                java.math.BigInteger pool = TransitionHandler.readAllocationPool(token.pool);
+                while (pool.signum() != 0) {
+                    int bit = pool.getLowestSetBit();
+                    check(owned.add(1090001 + bit), "unique reserved identity " + bit);
+                    pool = pool.clearBit(bit);
+                }
+            }
+            check(owned.size() == 99, "all 99 suffixes remain owned exactly once");
+            if (live.size() > 1 && random.nextBoolean()) {
+                Token a = live.remove(random.nextInt(live.size()));
+                Token b = live.remove(random.nextInt(live.size()));
+                live.add(join(List.of(a, b)));
+            } else {
+                Token a = live.remove(random.nextInt(live.size()));
+                int total = ServiceThread.heldIds(a.held, a.id).size()
+                    + TransitionHandler.readAllocationPool(a.pool).bitCount();
+                int width = 1 + random.nextInt(Math.min(total, 5));
+                live.addAll(Arrays.asList(children(a, width)));
+            }
+        }
+        try {
+            fork(new Token(1090099, "", "0"), 2);
+            throw new AssertionError("exhausted allocation should be rejected");
+        } catch (TransitionHandler.ForkAllocationException expected) { checks++; }
+        try {
+            fork(new Token(1090000, ""), 100);
+            throw new AssertionError("root must not cross family");
+        } catch (TransitionHandler.ForkAllocationException expected) { checks++; }
     }
 
     static Set<Integer> ids(List<Token> tokens) {

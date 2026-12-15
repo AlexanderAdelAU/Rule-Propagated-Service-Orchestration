@@ -399,7 +399,7 @@ class TransitionHandler {
         // Branch numbers stay as before (logging and routing); the children's token numbers come from forkNumbers.
         int branchNumber = (parentTokenId % 100 == 0) ? 1 : 0;
         ForkNumbers numbers = isMultiMatch
-            ? forkNumbers(parentTokenId, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), matchingBranchIndices.size()) : null;
+            ? forkNumbers(parentTokenId, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), serviceThread.getHeaderMap().get(ServiceThread.ALLOCATION_POOL), matchingBranchIndices.size()) : null;
         int child = 0;
 
         ArrayList<String> nextOperationCollection = serviceThread.getNextOperationCollection();
@@ -423,6 +423,7 @@ class TransitionHandler {
             serviceThread.getHeaderMap().put("sequenceId", Integer.toString(newSequenceId));
             if (isMultiMatch) {
                 serviceThread.getHeaderMap().put(ServiceThread.HELD_IDS, numbers.held[child]);
+                serviceThread.getHeaderMap().put(ServiceThread.ALLOCATION_POOL, numbers.available[child]);
                 serviceThread.getHeaderMap().put(TokenNumbers.ORIGIN, serviceThread.newOrigin());
             }
             child++;
@@ -547,49 +548,131 @@ class TransitionHandler {
         logger.info("GATEWAY-DIAG: === END GATEWAY ROUTING ===");
     }
 
-    /** The token numbers a fork gives its children, and the heldIds header each child carries. */
+    /**
+     * Children receive disjoint number ownership. heldIds represents consumed token
+     * identities; allocationPool represents unused suffixes (a 99-bit hex mask).
+     */
     static final class ForkNumbers {
         final int[] ids;
         final String[] held;
-        ForkNumbers(int[] ids, String[] held) { this.ids = ids; this.held = held; }
+        final String[] available;
+        ForkNumbers(int[] ids, String[] held, String[] available) {
+            this.ids = ids; this.held = held; this.available = available;
+        }
+    }
+
+    static final class ForkAllocationException extends IllegalStateException {
+        ForkAllocationException(String message) { super(message); }
+    }
+
+    static java.math.BigInteger readAllocationPool(String header) {
+        if (header == null || header.trim().isEmpty()) return java.math.BigInteger.ZERO;
+        try {
+            java.math.BigInteger pool = new java.math.BigInteger(header, 16);
+            if (pool.signum() < 0 || pool.bitLength() > 99)
+                throw new NumberFormatException("outside 99 suffixes");
+            return pool;
+        } catch (NumberFormatException e) {
+            throw new ForkAllocationException("Invalid allocationPool: " + header);
+        }
+    }
+
+    private static int familyOf(int id) {
+        int family = id - id % 100;
+        if (id <= 0 || family > Integer.MAX_VALUE - 99)
+            throw new ForkAllocationException("Invalid workflow number: " + id);
+        return family;
+    }
+
+    private static java.math.BigInteger heldMask(int family, java.util.Set<Integer> held) {
+        java.math.BigInteger mask = java.math.BigInteger.ZERO;
+        for (int id : held) {
+            int suffix = id - family;
+            if (suffix < 1 || suffix > 99)
+                throw new ForkAllocationException("Held number outside workflow family: " + id);
+            mask = mask.setBit(suffix - 1);
+        }
+        return mask;
+    }
+
+    /** Union disjoint allocations at a join; overlap means corrupted ownership. */
+    static String mergeAllocationPools(int survivor, java.util.Set<Integer> held, List<String> pools) {
+        int family = familyOf(survivor);
+        java.math.BigInteger occupied = heldMask(family, held);
+        java.math.BigInteger merged = java.math.BigInteger.ZERO;
+        for (String header : pools) {
+            java.math.BigInteger pool = readAllocationPool(header);
+            if (pool.and(occupied.or(merged)).signum() != 0)
+                throw new ForkAllocationException("Overlapping allocation ownership at join " + survivor);
+            merged = merged.or(pool);
+        }
+        return merged.toString(16);
+    }
+
+    /** Legacy children without an allocation header may only reuse numbers they hold. */
+    static ForkNumbers forkNumbers(int parentId, String heldHeader, int count) {
+        return forkNumbers(parentId, heldHeader, null, count);
     }
 
     /**
-     * Numbers for the count children of a fork whose incoming token is parentId.
-     *
-     * A workflow's first fork (parent NNNN00) numbers its children NNNN01, NNNN02, ... as before.
-     * Any other token hands out the numbers it holds: its own first, then those a join consumed (its heldIds
-     * header), in ascending order. A join therefore gives back exactly the numbers it took in, and no fork
-     * reissues a number another live token may still carry. Numbers left over stay with the first child, so a
-     * later, wider fork can use them. A fork that needs more numbers than it holds takes the next ones above
-     * its own, as before.
+     * A fresh workflow root owns suffixes 01..99. A child can only issue numbers
+     * it owns: its identity, identities retained by joins, and its own unused pool.
+     * Forks prefer existing identities, then the lowest available suffix; unused
+     * allocation is partitioned among children. No host-wide allocator is needed.
+     * An exhausted branch fails before any child is published.
      */
-    static ForkNumbers forkNumbers(int parentId, String heldHeader, int count) {
+    static ForkNumbers forkNumbers(int parentId, String heldHeader, String allocationHeader, int count) {
+        int family = familyOf(parentId);
+        if (count < 1 || count > 99)
+            throw new ForkAllocationException("Fork width outside 1..99: " + count);
+        List<Integer> order = new ArrayList<>();
+        java.math.BigInteger pool;
+        if (parentId == family) {
+            if ((heldHeader != null && !heldHeader.trim().isEmpty())
+                    || (allocationHeader != null && !allocationHeader.trim().isEmpty()))
+                throw new ForkAllocationException("Only a fresh workflow root can initialise its allocation");
+            pool = java.math.BigInteger.ONE.shiftLeft(99).subtract(java.math.BigInteger.ONE);
+        } else {
+            java.util.TreeSet<Integer> holding = ServiceThread.heldIds(heldHeader, parentId);
+            order.add(parentId);
+            for (int n : holding) if (n != parentId) order.add(n);
+            pool = readAllocationPool(allocationHeader);
+            if (pool.and(heldMask(family, holding)).signum() != 0)
+                throw new ForkAllocationException("Allocation overlaps held identities at " + parentId);
+        }
+        if (count > order.size() + pool.bitCount())
+            throw new ForkAllocationException("Fork " + parentId + " needs " + count
+                + " children but owns only " + (order.size() + pool.bitCount()) + " numbers");
         int[] ids = new int[count];
         String[] held = new String[count];
+        String[] available = new String[count];
         java.util.Arrays.fill(held, "");
-        if (parentId % 100 == 0) {
-            for (int i = 0; i < count; i++) ids[i] = parentId + 1 + i;
-            return new ForkNumbers(ids, held);
-        }
-        java.util.TreeSet<Integer> holding = ServiceThread.heldIds(heldHeader, parentId);
-        List<Integer> order = new ArrayList<>();
-        order.add(parentId);
-        for (Integer n : holding) if (n != parentId) order.add(n);
-        java.util.Set<Integer> used = new java.util.HashSet<>(holding);
-        int next = parentId + 1;
+        java.math.BigInteger[] partitions = new java.math.BigInteger[count];
+        java.util.Arrays.fill(partitions, java.math.BigInteger.ZERO);
         for (int i = 0; i < count; i++) {
-            if (i < order.size()) { ids[i] = order.get(i); continue; }
-            while (used.contains(next)) next++;
-            ids[i] = next;
-            used.add(next);
+            if (i < order.size()) {
+                ids[i] = order.get(i);
+            } else {
+                int bit = pool.getLowestSetBit();
+                ids[i] = family + bit + 1;
+                pool = pool.clearBit(bit);
+            }
         }
         if (order.size() > count) {
             java.util.TreeSet<Integer> kept = new java.util.TreeSet<>(order.subList(count, order.size()));
             kept.add(ids[0]);
             held[0] = ServiceThread.formatHeldIds(kept, ids[0]);
         }
-        return new ForkNumbers(ids, held);
+        // Balance remaining reservations; all ownership is explicit and disjoint.
+        int child = 0;
+        while (pool.signum() != 0) {
+            int bit = pool.getLowestSetBit();
+            partitions[child] = partitions[child].setBit(bit);
+            pool = pool.clearBit(bit);
+            child = (child + 1) % count;
+        }
+        for (int i = 0; i < count; i++) available[i] = partitions[i].toString(16);
+        return new ForkNumbers(ids, held, available);
     }
 
     /**
@@ -621,12 +704,13 @@ class TransitionHandler {
 
         // Branch numbers stay as before (logging and routing); the children's token numbers come from forkNumbers.
         int branchNumber = (parentTokenId % 100 == 0) ? 1 : 0;
-        ForkNumbers numbers = forkNumbers(parentTokenId, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), matchingIndices.size());
+        ForkNumbers numbers = forkNumbers(parentTokenId, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), serviceThread.getHeaderMap().get(ServiceThread.ALLOCATION_POOL), matchingIndices.size());
         int child = 0;
         for (int branchIndex : matchingIndices) {
             int childTokenId = numbers.ids[child];
             serviceThread.getHeaderMap().put("sequenceId", Integer.toString(childTokenId));
             serviceThread.getHeaderMap().put(ServiceThread.HELD_IDS, numbers.held[child]);
+            serviceThread.getHeaderMap().put(ServiceThread.ALLOCATION_POOL, numbers.available[child]);
             serviceThread.getHeaderMap().put(TokenNumbers.ORIGIN, serviceThread.newOrigin());
             child++;
 
@@ -773,13 +857,14 @@ class TransitionHandler {
 
         // Branch numbers stay as before (logging and routing); the children's token numbers come from forkNumbers.
         int branchNumber = (sequenceID % 100 == 0) ? 1 : 0;
-        ForkNumbers numbers = forkNumbers(sequenceID, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), allServices.size());
+        ForkNumbers numbers = forkNumbers(sequenceID, serviceThread.getHeaderMap().get(ServiceThread.HELD_IDS), serviceThread.getHeaderMap().get(ServiceThread.ALLOCATION_POOL), allServices.size());
         int child = 0;
         
         for (ServiceThread.ServiceRoute route : allServices) {
             int childTokenId = numbers.ids[child];
             serviceThread.getHeaderMap().put("sequenceId", Integer.toString(childTokenId));
             serviceThread.getHeaderMap().put(ServiceThread.HELD_IDS, numbers.held[child]);
+            serviceThread.getHeaderMap().put(ServiceThread.ALLOCATION_POOL, numbers.available[child]);
             serviceThread.getHeaderMap().put(TokenNumbers.ORIGIN, serviceThread.newOrigin());
             child++;
 
