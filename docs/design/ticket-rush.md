@@ -2,6 +2,30 @@
 
 Status: draft for discussion. No runtime code is written until the open questions are settled.
 
+## The problem
+
+- Allocate scarce, individually identifiable resources (seats) to many concurrent buyers arriving at several independent sites (Box Offices), so that:
+  - no seat is ever allocated twice;
+  - every buyer gets an answer within a bounded time;
+  - no shared database or central coordinator is needed.
+
+## Why it flows from the architecture
+
+| The problem needs | RPSO already has | In the Dining Philosophers |
+|---|---|---|
+| a seat with an identity | a token: every RPSO token carries a unique number | a fork |
+| allocation without a lock | possession: a token is in one place at a time | a fork held at one philosopher's join |
+| buy = buyer + seat together | the join role: consumes both inputs at once | "needs both forks" = join |
+| hand the seat on (sold, or back to supply) | an addressed T_out | release to neighbours = fork role |
+| a hold that lapses | the token's own deadline, `notAfter` | none |
+| several Box Offices | each host holds its own seat tokens | each philosopher is a Node |
+| the initial stock | an initial token generator | TABLE |
+
+- **Deadlines are already part of the token:** τ = (id, data, version, notAfter), with `notAfter` as bounded waiting (`TokenInfo`). A lapsing hold and a "sold out" answer use what every token already carries; the timeout route gives that deadline a destination instead of a drop.
+- **The pool join restores standard Petri-net semantics:** in a plain Petri net a place holds many tokens and a transition may consume any of them. RPSO's join deliberately pairs tokens of one workflow family, which is right inside one process. A seat supply is a place holding many seat tokens.
+- **Closed to open:** the philosophers are a closed system (the same forks circulate among the same diners). The ticket rush is the open version: claims arrive from outside and meet a standing stock.
+- **One line:** in RPSO, resource allocation is not built on top. A resource is a token, holding it is ownership, acquiring it is a join, and a hold's expiry is the token's own deadline.
+
 ## Goal
 
 - A case study everyone knows: N seats, many more buyers, several Box Office hosts, no central lock.
