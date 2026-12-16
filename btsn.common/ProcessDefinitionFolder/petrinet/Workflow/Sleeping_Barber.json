@@ -1,0 +1,142 @@
+{
+  "processType": "PetriNet",
+  "elements": [
+    {
+      "id": "T_in_P1",
+      "type": "TRANSITION",
+      "x": 160,
+      "y": 195,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P1",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "3"
+    },
+    {
+      "id": "P1",
+      "type": "PLACE",
+      "x": 230,
+      "y": 195,
+      "width": 50,
+      "height": 50,
+      "label": "P1",
+      "service": "HaircutService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "token",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Barber1"
+    },
+    {
+      "id": "T_out_P1",
+      "type": "TRANSITION",
+      "x": 310,
+      "y": 195,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P1",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "EVENT_GENERATOR",
+      "type": "EVENT_GENERATOR",
+      "x": 40,
+      "y": 195,
+      "width": 60,
+      "height": 40,
+      "label": "EVENT_GENERATOR",
+      "generator_rate": "1000",
+      "token_version": "v001"
+    },
+    {
+      "id": "T_in_Model_Terminate",
+      "type": "TRANSITION",
+      "x": 440,
+      "y": 195,
+      "width": 24,
+      "height": 60,
+      "label": "Terminate",
+      "rotation": 0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    }
+  ],
+  "arrows": [
+    {
+      "source": "EVENT_GENERATOR",
+      "target": "T_in_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P1",
+      "target": "P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P1",
+      "target": "T_out_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_Model_Terminate",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    }
+  ],
+  "textElements": [
+    {
+      "x": 40,
+      "y": 40,
+      "text": "Sleeping Barber — one Node, three waiting positions",
+      "fontSize": 14,
+      "fontStyle": 1,
+      "color": -16777216
+    },
+    {
+      "x": 40,
+      "y": 65,
+      "text": "Independent customer tokens enter T_in; P1 invokes an ordinary two-second haircut; T_out terminates.",
+      "fontSize": 12,
+      "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 40,
+      "y": 90,
+      "text": "Queue capacity is a runtime setting, not another Place. No special orchestration code.",
+      "fontSize": 12,
+      "fontStyle": 0,
+      "color": -16777216
+    }
+  ],
+  "serviceDeployment": "ServiceDeploymentFolder/petrinet/Sleeping_Barber.json"
+}
