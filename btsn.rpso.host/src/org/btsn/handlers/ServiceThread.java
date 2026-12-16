@@ -280,6 +280,10 @@ class ServiceThread implements Runnable {
 			for (int attempt = 1; attempt <= maxRetries; attempt++) {
 				try {
 					thread = new EventReactor(serviceChannel, rulePort);
+					// The queue's size comes from the versions installed at this operation; the build version's
+					// rules may already be in the host's rule folder.
+					thread.setQueueOwner(myServiceName, myOperationName);
+					QueueCapacity.installFromRuleFolder(myServiceName, myOperationName, ServiceLoader.getBuildVersion());
 					thread.setDropHandler((tokenId, place, reason) -> instrumentTokenFailed(tokenId, place, reason));
 					thread.setTokenNumberListener(new EventReactor.TokenNumberListener() {
 						public Map<Integer, String> waitingAtJoins() {
@@ -465,9 +469,8 @@ class ServiceThread implements Runnable {
 	        
 				if (thread != null) {
 					bufferSizeAtDequeue = thread.getQueueSize();
-					if (maxQueueCapacity == 0) {
-						maxQueueCapacity = thread.getMaxQueueCapacity();
-					}
+					// Read each time: the capacity grows when a version needing more is installed.
+					maxQueueCapacity = thread.getMaxQueueCapacity();
 				}
 				
 			//	dataMap = thread.getScheduledToken();

@@ -748,13 +748,6 @@ public class RuleDeployer {
 	    }
 	    xmlrulePayload = addBusinessServiceToPayload(xmlrulePayload, businessService);
 
-	    // Update buffer value
-	    String bufferValue = findBufferForService(ruleTarget);
-	    if (bufferValue != null) {
-	        xmlrulePayload = XPathHelper.modifyXMLItem(xmlrulePayload, 
-	            "//rulepayload/targetservice/buffer/text()", bufferValue);
-	    }
-
 	    // Write modified payload back (using normalized path)
 	    File payloadFile = new File(rulePayLoadFileName);
 	    StringFileIO.writeStringToFile(xmlrulePayload, payloadFile.getAbsolutePath(), xmlrulePayload.length());
@@ -792,84 +785,6 @@ public class RuleDeployer {
 	    } catch (Exception e) {
 	        logger.error("Error adding businessService to rule payload: " + e.getMessage(), e);
 	        return xmlPayload;
-	    }
-	}
-
-	/**
-	 * Find buffer value from incoming T_in or Other transition to a service
-	 * NEW METHOD: Searches for buffer attribute in transitions feeding this service
-	 */
-	private String findBufferForService(ServiceNode serviceNode) {
-	    logger.debug("Searching for buffer value for service: " + serviceNode.nodeId);
-	    
-	    // Find incoming edges to this service
-	    for (WorkflowEdge edge : workflowModel.getWorkflowEdges()) {
-	        if (edge.toNode.equals(serviceNode.nodeId)) {
-	            // Check if source is a transition node with buffer attribute
-	            TransitionNode sourceTransition = workflowModel.getTransitionNode(edge.fromNode);
-	            if (sourceTransition != null) {
-	                String buffer = sourceTransition.attributes.get("buffer");
-	                if (buffer != null && !buffer.isEmpty()) {
-	                    logger.debug("Found buffer=" + buffer + " from transition: " + 
-	                               sourceTransition.nodeId);
-	                    return buffer;
-	                }
-	            }
-	        }
-	    }
-	    
-	    // Also check for two-hop paths (transition -> intermediate -> service)
-	    for (WorkflowEdge edge1 : workflowModel.getWorkflowEdges()) {
-	        TransitionNode transition1 = workflowModel.getTransitionNode(edge1.fromNode);
-	        if (transition1 != null && transition1.attributes.containsKey("buffer")) {
-	            // Check if this transition eventually leads to our service
-	            for (WorkflowEdge edge2 : workflowModel.getWorkflowEdges()) {
-	                if (edge2.fromNode.equals(edge1.toNode) && edge2.toNode.equals(serviceNode.nodeId)) {
-	                    String buffer = transition1.attributes.get("buffer");
-	                    logger.debug("Found buffer=" + buffer + " from two-hop transition: " + 
-	                               transition1.nodeId);
-	                    return buffer;
-	                }
-	            }
-	        }
-	    }
-	    
-	    logger.debug("No buffer attribute found for service: " + serviceNode.nodeId);
-	    return null;
-	}
-
-	/**
-	 * Add buffer element to XML payload
-	 * NEW METHOD: Injects <buffer> element into targetservice section
-	 */
-	private String addBufferToPayload(String xmlPayload, String bufferValue) {
-	    try {
-	        // Insert buffer element after operationName in targetservice section
-	        String operationCloseTag = "</operationName>";
-	        int insertPos = xmlPayload.indexOf(operationCloseTag);
-	        
-	        if (insertPos != -1) {
-	            insertPos += operationCloseTag.length();
-	            String bufferElement = "\n\t\t<buffer>" + bufferValue + "</buffer>";
-	            
-	            // Check if buffer element already exists (avoid duplicates)
-	            if (!xmlPayload.contains("<buffer>")) {
-	                xmlPayload = xmlPayload.substring(0, insertPos) + 
-	                           bufferElement + 
-	                           xmlPayload.substring(insertPos);
-	                logger.debug("Successfully inserted buffer element into payload");
-	            } else {
-	                logger.debug("Buffer element already exists in payload, skipping insertion");
-	            }
-	        } else {
-	            logger.warn("Could not find </operationName> tag to insert buffer element");
-	        }
-	        
-	        return xmlPayload;
-	        
-	    } catch (Exception e) {
-	        logger.error("Error adding buffer to payload: " + e.getMessage(), e);
-	        return xmlPayload; // Return original payload if insertion fails
 	    }
 	}
 
@@ -2025,6 +1940,9 @@ public class RuleDeployer {
 
 		TransitionNode incomingTransition = incomingTransitions.get(0);
 		logger.info("Input coordination from INCOMING: " + incomingTransition.nodeId + " (" + incomingTransition.nodeType + ")");
+
+		// The T_in's buffer: what this version needs of the operation's shared queue.
+		AddQueueLimit(writer, incomingTransition.attributes.get("buffer"));
 
 		// STEP 2: Get OUTGOING transitions (determines control flow behavior)
 		List<TransitionNode> outgoingTransitions = workflowModel.findOutgoingTransitions(serviceNode);
@@ -3434,6 +3352,20 @@ public class RuleDeployer {
 	 * Write JoinInputCount atom to rule file (for PetriNet mode)
 	 * This tells ServiceThread how many tokens to wait for before merging
 	 */
+	/**
+	 * Write QueueLimit: the buffer this version's model sets on the operation's T_in. A host adds up the limits of
+	 * the versions installed at an operation, and the operation's shared queue holds the larger of that total and the
+	 * host's default (maxQueue). A missing, non-numeric or non-positive buffer writes nothing, leaving the default.
+	 */
+	public static boolean AddQueueLimit(PrintWriter wFile, String buffer) {
+		if (buffer == null || !buffer.trim().matches("[0-9]{1,9}") || Integer.parseInt(buffer.trim()) <= 0) {
+			logger.warn("No usable T_in buffer ('" + buffer + "'): the host's default queue size applies");
+			return false;
+		}
+		wFile.print("<Atom><Rel>QueueLimit</Rel><Ind>" + Integer.parseInt(buffer.trim()) + "</Ind></Atom>");
+		return true;
+	}
+
 	public static boolean AddJoinInputCount(PrintWriter wFile, int inputCount) {
 		wFile.print("<Atom><Rel>JoinInputCount</Rel><Ind>" + inputCount + "</Ind></Atom>");
 		logger.debug("Wrote JoinInputCount: " + inputCount);

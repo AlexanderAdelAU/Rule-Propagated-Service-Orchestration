@@ -95,8 +95,41 @@ public final class PlaceContractCheck {
         check(carried.size() == 1 && carried.get(0).equals(new org.json.simple.parser.JSONParser().parse(data)),
             "Data changed or nested across three routing-only places: " + token);
 
+        // 4. The T_in's buffer travels in the operation's rule fragment (QueueLimit), where the host reads it.
+        for (String buffer : new String[] { "25", null, "0", "ten" }) {
+            String tIn = transition("T_in_Queue", "T_in");
+            if (buffer != null) tIn = tIn.replace("\"transition_type\"", "\"buffer\":\"" + buffer + "\",\"transition_type\"");
+            String queued = "{\"processType\":\"PetriNet\",\"elements\":["
+                + tIn + ","
+                + place("Queue", service("QueueService", op("processToken", "token", "token"))) + ","
+                + transition("T_out_Queue", "T_out").replace("\"EdgeNode\",\"node_value\":\"EDGE_NODE\"", "\"TerminateNode\",\"node_value\":\"TERMINATE_NODE\"") + "],"
+                + "\"arrows\":[" + arrow("T_in_Queue", "Queue", null) + "," + arrow("Queue", "T_out_Queue", null) + "]}";
+            RuleDeployer queueDeployer = new RuleDeployer("fixture", "v001");
+            parse(queueDeployer, queued);
+            String fragment = fragmentFor(queueDeployer, "Queue");
+            String expected = "<Atom><Rel>QueueLimit</Rel><Ind>25</Ind></Atom>";
+            if ("25".equals(buffer)) check(fragment.contains(expected), "buffer 25 not in the rule fragment:\n" + fragment);
+            else check(!fragment.contains("QueueLimit"), "buffer " + buffer + " wrote a QueueLimit:\n" + fragment);
+        }
+
         System.out.println("Place contract check passed: connected places need a service, labels are ignored, "
-            + "both Treatment operations bound once however often prepared, data unchanged across three routing-only places");
+            + "both Treatment operations bound once however often prepared, data unchanged across three routing-only places, "
+            + "the T_in's buffer written as the operation's QueueLimit");
+    }
+
+    /** The rule fragment the deployer compiles for one place (what the host installs for that operation and version). */
+    private static String fragmentFor(RuleDeployer deployer, String placeId) throws Exception {
+        Field modelField = RuleDeployer.class.getDeclaredField("workflowModel"); modelField.setAccessible(true);
+        Object model = modelField.get(deployer);
+        Method nodes = model.getClass().getDeclaredMethod("getServiceNodes"); nodes.setAccessible(true);
+        Object node = ((Map<?, ?>)nodes.invoke(model)).get(placeId);
+        check(node != null, "no service node " + placeId);
+        Method generate = null;
+        for (Method m : RuleDeployer.class.getDeclaredMethods())
+            if (m.getName().equals("generateServiceRules") && m.getParameterCount() == 1) generate = m;
+        check(generate != null, "RuleDeployer.generateServiceRules not found");
+        generate.setAccessible(true);
+        return (String)generate.invoke(deployer, node);
     }
 
     private static List<Object> compilers() {
