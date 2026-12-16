@@ -33,17 +33,6 @@
       ],
       "returnAttribute": "token",
       "status": "preserved-unbound"
-    },
-    {
-      "service": "HaircutService",
-      "implementationClass": "org.btsn.services.HaircutService",
-      "operation": "processToken",
-      "inputs": [
-        "data"
-      ],
-      "returnAttribute": "decision",
-      "resultType": "boolean",
-      "status": "preserved-unbound"
     }
   ]
 }

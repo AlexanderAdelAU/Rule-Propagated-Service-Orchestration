@@ -27,19 +27,6 @@
       "returnAttribute": "decision",
       "resultType": "boolean",
       "status": "active"
-    },
-    {
-      "service": "HaircutService",
-      "implementationClass": "org.btsn.services.HaircutService",
-      "operation": "processToken",
-      "inputs": [
-        "data"
-      ],
-      "returnAttribute": "decision",
-      "resultType": "boolean",
-      "status": "active",
-      "description": "A deterministic two-second business operation for the Sleeping Barber example. It performs no admission, scheduling or coordination.",
-      "returns": "true after two seconds."
     }
   ]
 }
