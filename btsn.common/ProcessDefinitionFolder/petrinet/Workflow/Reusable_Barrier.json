@@ -1,0 +1,553 @@
+{
+  "processType": "PetriNet",
+  "elements": [
+    {
+      "id": "EVENT_GENERATOR",
+      "type": "EVENT_GENERATOR",
+      "x": 40,
+      "y": 320,
+      "width": 60,
+      "height": 40,
+      "label": "EVENT_GENERATOR",
+      "generator_rate": "1000",
+      "token_version": "v001"
+    },
+    {
+      "id": "T_in_P1",
+      "type": "TRANSITION",
+      "x": 140,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P1",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "10"
+    },
+    {
+      "id": "P1",
+      "type": "PLACE",
+      "x": 180,
+      "y": 320,
+      "width": 50,
+      "height": 50,
+      "label": "P1",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "seed",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker1"
+    },
+    {
+      "id": "T_out_P1",
+      "type": "TRANSITION",
+      "x": 240,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P1",
+      "rotation": 0,
+      "node_type": "ForkNode",
+      "node_value": "FORK_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P2",
+      "type": "TRANSITION",
+      "x": 400,
+      "y": 180,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P2",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "10"
+    },
+    {
+      "id": "P2",
+      "type": "PLACE",
+      "x": 440,
+      "y": 180,
+      "width": 50,
+      "height": 50,
+      "label": "P2",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "work",
+          "arguments": [
+            {
+              "name": "seed",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker2"
+    },
+    {
+      "id": "T_out_P2",
+      "type": "TRANSITION",
+      "x": 500,
+      "y": 180,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P2",
+      "rotation": 0,
+      "node_type": "ForkNode",
+      "node_value": "FORK_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P3",
+      "type": "TRANSITION",
+      "x": 400,
+      "y": 460,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P3",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "10"
+    },
+    {
+      "id": "P3",
+      "type": "PLACE",
+      "x": 440,
+      "y": 460,
+      "width": 50,
+      "height": 50,
+      "label": "P3",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "work",
+          "arguments": [
+            {
+              "name": "seed",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker3"
+    },
+    {
+      "id": "T_out_P3",
+      "type": "TRANSITION",
+      "x": 500,
+      "y": 460,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P3",
+      "rotation": 0,
+      "node_type": "ForkNode",
+      "node_value": "FORK_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P4",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 180,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P4",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "10"
+    },
+    {
+      "id": "P4",
+      "type": "PLACE",
+      "x": 740,
+      "y": 180,
+      "width": 50,
+      "height": 50,
+      "label": "P4",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "left",
+          "arguments": [
+            {
+              "name": "work",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker4"
+    },
+    {
+      "id": "T_out_P4",
+      "type": "TRANSITION",
+      "x": 800,
+      "y": 180,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P4",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P5",
+      "type": "TRANSITION",
+      "x": 700,
+      "y": 460,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P5",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "10"
+    },
+    {
+      "id": "P5",
+      "type": "PLACE",
+      "x": 740,
+      "y": 460,
+      "width": 50,
+      "height": 50,
+      "label": "P5",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "right",
+          "arguments": [
+            {
+              "name": "work",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker5"
+    },
+    {
+      "id": "T_out_P5",
+      "type": "TRANSITION",
+      "x": 800,
+      "y": 460,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P5",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_P6",
+      "type": "TRANSITION",
+      "x": 970,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P6",
+      "rotation": 0,
+      "node_type": "JoinNode",
+      "node_value": "JOIN_NODE",
+      "transition_type": "T_in",
+      "buffer": "10",
+      "joinInputCount": "2"
+    },
+    {
+      "id": "P6",
+      "type": "PLACE",
+      "x": 1010,
+      "y": 320,
+      "width": 50,
+      "height": 50,
+      "label": "P6",
+      "service": "AlwaysTrueService",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "token",
+          "arguments": [
+            {
+              "name": "left",
+              "type": "String",
+              "value": "String",
+              "required": false
+            },
+            {
+              "name": "right",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ],
+      "serviceInstance": "Checker6"
+    },
+    {
+      "id": "T_out_P6",
+      "type": "TRANSITION",
+      "x": 1070,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P6",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "T_in_Model_Terminate",
+      "type": "TRANSITION",
+      "x": 1180,
+      "y": 320,
+      "width": 24,
+      "height": 60,
+      "label": "Terminate",
+      "rotation": 0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    }
+  ],
+  "arrows": [
+    {
+      "source": "EVENT_GENERATOR",
+      "target": "T_in_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P1",
+      "target": "P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P1",
+      "target": "T_out_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P2",
+      "target": "P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P2",
+      "target": "T_out_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P3",
+      "target": "P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P3",
+      "target": "T_out_P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P4",
+      "target": "P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P4",
+      "target": "T_out_P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P5",
+      "target": "P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P5",
+      "target": "T_out_P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P6",
+      "target": "P6",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P6",
+      "target": "T_out_P6",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_P3",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "T_in_P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "T_in_P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P3",
+      "target": "T_in_P4",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P3",
+      "target": "T_in_P5",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P4",
+      "target": "T_in_P6",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P5",
+      "target": "T_in_P6",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P6",
+      "target": "T_in_Model_Terminate",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    }
+  ],
+  "textElements": [
+    {
+      "x": 40,
+      "y": 40,
+      "text": "Overlapping barrier: two independent fork groups share the same join",
+      "fontSize": 14,
+      "fontStyle": 1,
+      "color": -16777216
+    },
+    {
+      "x": 40,
+      "y": 64,
+      "text": "P2 and P3 each fork to the same two workers. P6 must synchronise siblings, not just any two arrivals of the same workflow.",
+      "fontSize": 12,
+      "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 40,
+      "y": 90,
+      "text": "Research probe: independent group correlation is the hypothesis under test; the default runtime is unchanged.",
+      "fontSize": 12,
+      "fontStyle": 0,
+      "color": -16777216
+    }
+  ],
+  "serviceDeployment": "ServiceDeploymentFolder/petrinet/Reusable_Barrier.json"
+}
