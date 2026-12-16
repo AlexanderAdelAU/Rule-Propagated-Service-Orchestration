@@ -1,0 +1,72 @@
+name: Reusable barrier research probe
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  barrier-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Ant
+        run: sudo apt-get update && sudo apt-get install --yes ant
+      - name: Run six-host overlapping barrier and controlled arrival probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
+          mkdir -p ci-barrier
+          launcher=btsn.petrinet.ProjectLoader/Reusable_Barrier_BuildAndRun.xml
+          # The desktop launcher deliberately leaves its JVMs running after collection.
+          # Start in a separate process group; stop it only after the collection marker.
+          setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
+            -Doutput.dir="$PWD/ci-barrier" -Dservice.startup.seconds=10 \
+            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 \
+            > ci-barrier/launcher.log 2>&1 &
+          launcher_pid=$!
+          cleanup() {
+            kill -TERM -- "-$launcher_pid" 2>/dev/null || true
+            for i in {1..15}; do
+              kill -0 -- "-$launcher_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$launcher_pid" 2>/dev/null || true
+            wait "$launcher_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          python3 btsn.services/tests/barrier/inject.py ci-barrier | tee ci-barrier/injection.log
+          deadline=$((SECONDS + 480))
+          until grep -Fq 'RUN FINISHED: every phase is done and Monitor holds the collected records.' ci-barrier/launcher.log; do
+            if ! kill -0 "$launcher_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -n 120 ci-barrier/launcher.log
+              echo 'Launcher did not finish all three phases and collection.'
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 80 ci-barrier/launcher.log
+          cleanup
+          trap - EXIT
+          # Open the real Monitor database only after all JVMs have stopped.
+          ant -noinput -f "$launcher" analyse 2>&1 | tee ci-barrier/analysis.log
+          python3 btsn.services/tests/barrier/verify.py ci-barrier | tee ci-barrier/verification.log
+      - name: Upload live run evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reusable-barrier-live
+          path: ci-barrier/
+          if-no-files-found: warn
+          retention-days: 14
