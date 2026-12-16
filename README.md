@@ -22,7 +22,7 @@ Explore recorded executions of Petri-net workflows across distributed hosts. Wat
 
 *Getting started · Petri net patterns · Claims and inventory · Credit and lending · Healthcare*
 
-> **Just want to run RPSO without reading all this first?** [Download the Windows release package](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/download/v0.1.3/RPSO-v0.1.3-Windows.zip), extract the ZIP, and double-click `START_RPSO.bat`. The [release page](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/tag/v0.1.3) has a short, five-step first-run tutorial. (Windows with JDK 17 or 21 recommended.)
+> **Just want to run RPSO without reading all this first?** [Download the Windows release package](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/download/v0.1.4/RPSO-v0.1.4-Windows.zip), extract the ZIP, and double-click `START_RPSO.bat`. The [release page](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/tag/v0.1.4) has a short, five-step first-run tutorial. (Windows with JDK 17 or 21 recommended.)
 
 ## Start with one service
 
