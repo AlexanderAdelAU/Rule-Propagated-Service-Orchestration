@@ -1,0 +1,97 @@
+name: Sleeping Barber — main buffer 3
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  barber-live:
+    strategy:
+      fail-fast: false
+      matrix:
+        lifetime: [60000, 3000]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Ant
+        run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
+      - name: Construct, bind, deploy and generate with the actual Process Editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-barber
+          # Register only the independent test business service in this isolated checkout.
+          cp btsn.services/tests/barber/fixtures/HaircutService.java btsn.common/src/org/btsn/services/
+          python3 btsn.services/tests/barber/register_service.py
+          ant -f btsn.workflowEditor/build.xml compile
+          cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+          mkdir -p ci-barber/editor-classes
+          javac -cp "$cp" -d ci-barber/editor-classes btsn.workflowEditor/tests/com/editor/SleepingBarberEditorCheck.java
+          xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-barber/editor-classes:$cp" com.editor.SleepingBarberEditorCheck "$PWD" "$PWD/ci-barber" "$((${{ matrix.lifetime }} / 1000))" | tee ci-barber/editor.log
+          test -f ci-barber/editor-process.png
+      - name: Run one-Node Sleeping Barber with bounded queue
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
+          mkdir -p ci-barber/host-template
+          cp -r btsn.rpso.host/{ServiceLoaderQueries,resources,PayLoad} ci-barber/host-template/
+          sed -i 's/<maxQueue>50<\/maxQueue>/<maxQueue>1<\/maxQueue>/' ci-barber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          grep -F '<maxQueue>1</maxQueue>' ci-barber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          launcher=btsn.petrinet.ProjectLoader/Sleeping_Barber_BuildAndRun.xml
+          test -f "$launcher"
+          cmp "$launcher" ci-barber/Sleeping_Barber_BuildAndRun.xml
+          cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Sleeping_Barber.json ci-barber/Sleeping_Barber.json
+          # The desktop launcher deliberately leaves its JVMs running after collection.
+          # Start in a separate process group; stop it only after the collection marker.
+          setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
+            -Doutput.dir="$PWD/ci-barber" -Dhost.template.dir="$PWD/ci-barber/host-template" \
+            -Deg1.trigger.file="$PWD/btsn.services/tests/barber/fixtures/overload.csv" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
+            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 \
+            > ci-barber/launcher.log 2>&1 &
+          launcher_pid=$!
+          cleanup() {
+            kill -TERM -- "-$launcher_pid" 2>/dev/null || true
+            for i in {1..15}; do
+              kill -0 -- "-$launcher_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$launcher_pid" 2>/dev/null || true
+            wait "$launcher_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 480))
+          until grep -Fq 'RUN FINISHED: every phase is done and Monitor holds the collected records.' ci-barber/launcher.log; do
+            if ! kill -0 "$launcher_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -n 120 ci-barber/launcher.log
+              echo 'Launcher did not finish all three phases and collection.'
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 80 ci-barber/launcher.log
+          cleanup
+          trap - EXIT
+          # Open the real Monitor database only after all JVMs have stopped.
+          ant -noinput -f "$launcher" analyse 2>&1 | tee ci-barber/analysis.log
+          java -cp btsn.common/lib/derby.jar btsn.services/tests/barber/ExportBarberEvents.java btsn.common.Monitor/ServiceAnalysisDataBase ci-barber/events.tsv
+          python3 btsn.services/tests/barber/verify.py ci-barber ${{ matrix.lifetime }} | tee ci-barber/verification.log
+      - name: Upload live run evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sleeping-barber-${{ matrix.lifetime }}
+          path: ci-barber/
+          if-no-files-found: warn
+          retention-days: 14

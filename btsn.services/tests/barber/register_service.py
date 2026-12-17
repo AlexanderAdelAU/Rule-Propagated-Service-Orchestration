@@ -1,0 +1,13 @@
+"""Register a test-only business capability; never write process or deployment definitions."""
+import json
+from pathlib import Path
+service = dict(service="HaircutService", implementationClass="org.btsn.services.HaircutService",
+               operation="processToken", inputs=["data"], returnAttribute="decision",
+               resultType="boolean", status="active",
+               description="A two-second haircut; no orchestration logic.")
+for name in ("btsn.common/BusinessServiceDefinitions/petrinet/PetriNetModels.json", "btsn.services/catalogues/StochasticService.json"):
+    path=Path(name)
+    catalogue=json.loads(path.read_text())
+    assert all(s["service"]!="HaircutService" for s in catalogue["services"])
+    catalogue["services"].append({**service, "status": "preserved-unbound" if "catalogues/" in name else "active"})
+    path.write_text(json.dumps(catalogue, indent=2)+"\n")
