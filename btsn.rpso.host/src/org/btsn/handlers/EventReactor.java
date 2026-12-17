@@ -630,6 +630,27 @@ public class EventReactor extends Thread {
 	private volatile TokenNumberListener tokenNumberListener;
 	public void setTokenNumberListener(TokenNumberListener listener) { this.tokenNumberListener = listener; }
 
+	/** The operation this queue serves, whose installed versions set its size (QueueCapacity). */
+	private volatile String queueService, queueOperation;
+	public void setQueueOwner(String service, String operation) { queueService = service; queueOperation = operation; }
+
+	/** The queue's size now: the host's default (MAXQUEUE), or more when the active versions' buffers need it. */
+	int queueCapacity() { return QueueCapacity.capacity(queueService, queueOperation, MAXQUEUE); }
+
+	/** An arriving token renews its version's lease on this queue until the token's notAfter (QueueCapacity). */
+	private void renewLease(String servicePacket) {
+		if (queueService == null || queueOperation == null) return;
+		try {
+			String version = xph.findMultipleXMLItems(servicePacket, "//header/*").get("ruleBaseVersion");
+			String notAfter = xph.findMultipleXMLItems(servicePacket, "//joinAttribute/*").get("notAfter");
+			if (version == null || notAfter == null) return; // the Scheduler drops a token it cannot read
+			long until = Long.parseLong(notAfter.trim());
+			if (until >= System.currentTimeMillis()) QueueCapacity.renew(queueService, queueOperation, version, until);
+		} catch (Exception unreadable) {
+			// The Scheduler reports a token it cannot read; such a token renews nothing.
+		}
+	}
+
 	/** The token number behind each queue key, and the numbers in the queue: number -> stamp (or HELD... for spares). */
 	private final java.util.Map<Long, Integer> queuedIdByKey = new java.util.HashMap<>();
 	private final java.util.Map<Long, java.util.List<Integer>> queuedSparesByKey = new java.util.HashMap<>();
@@ -638,12 +659,12 @@ public class EventReactor extends Thread {
     private final java.util.Map<Long, String> queuedAttributeByKey = new java.util.HashMap<>();
 
     /** One concurrent overflow reservation per waiting family, with a place-wide
-     * reserve of at most MAXQUEUE. Total queue occupancy is at most 2*MAXQUEUE. */
-    private boolean canAdmitJoinOverflow(int sid, String packet, TokenNumberListener joins) {
+     * reserve of at most the queue's capacity. Total queue occupancy is at most 2 * capacity. */
+    private boolean canAdmitJoinOverflow(int sid, String packet, TokenNumberListener joins, int capacity) {
         int family = sid - sid % 100;
-        if (joins == null || MAXQUEUE <= 0
-                || (long) costKeyTokenMap.size() >= 2L * MAXQUEUE
-                || overflowFamilyByKey.size() >= MAXQUEUE
+        if (joins == null || capacity <= 0
+                || (long) costKeyTokenMap.size() >= 2L * capacity
+                || overflowFamilyByKey.size() >= capacity
                 || overflowFamilyByKey.containsValue(family)) return false;
         try {
             String attribute = xph.findMultipleXMLItems(packet, "//joinAttribute/*").get("attributeName");
@@ -677,13 +698,16 @@ public class EventReactor extends Thread {
 	//	System.out.println(servicePacket);
 	//	System.out.println("=== END RECEIVED PACKET ===");
 		
-		int queueAction = MAXQUEUE - costKeyTokenMap.size();
+		// The token renews its version's lease first, so its version's buffer counts for its own admission.
+		renewLease(servicePacket);
+		final int capacity = queueCapacity();
+		int queueAction = capacity - costKeyTokenMap.size();
 		final String servicePacketForAdmission = servicePacket;
 		ArrayList<Long> pArgs = null;
 		
 		try {
 			TokenNumberListener joins = tokenNumberListener;
-			pArgs = s2.prioritiseToken(queueAction, servicePacket, sid -> canAdmitJoinOverflow(sid, servicePacketForAdmission, joins));
+			pArgs = s2.prioritiseToken(queueAction, servicePacket, sid -> canAdmitJoinOverflow(sid, servicePacketForAdmission, joins, capacity));
 			
 			// === ADD POST-SCHEDULER DEBUG ===
 			//System.out.println("=== POST-SCHEDULER DEBUG ===");
@@ -692,7 +716,7 @@ public class EventReactor extends Thread {
 				System.out.println("pArgs.get(0): " + pArgs.get(0));
 			}
 			System.out.println("queueAction: " + queueAction);
-			System.out.println("MAXQUEUE: " + MAXQUEUE);
+			System.out.println("Queue capacity: " + capacity + " (host default " + MAXQUEUE + ")");
 			System.out.println("costKeyTokenMap size before: " + costKeyTokenMap.size());
 			
 		} catch (Exception e) {
@@ -721,7 +745,7 @@ public class EventReactor extends Thread {
 		if (pArgs.get(0) == Scheduler.QUEUE_FULL) {
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents + " (queue full)");
-			reportDrop(servicePacket, "dropped: the place's queue was full (maxQueue " + MAXQUEUE + ")");
+			reportDrop(servicePacket, "dropped: the place's queue was full (capacity " + capacity + ")");
 			return;
 		}
 		if (pArgs.get(0) == -1) {
@@ -951,10 +975,10 @@ public class EventReactor extends Thread {
 	/**
 	 * Get configured maximum queue capacity
 	 * 
-	 * @return MAXQUEUE configuration value
+	 * @return the queue's current capacity (see queueCapacity)
 	 */
 	public int getMaxQueueCapacity() {
-		return MAXQUEUE;
+		return queueCapacity();
 	}
 	
 	/**

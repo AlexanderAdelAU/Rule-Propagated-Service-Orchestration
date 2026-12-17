@@ -30,6 +30,7 @@ import org.btsn.utils.XPathHelperCommon;
  * - Chunked transfer never cuts a multi-byte character.
  * - Packets a place cannot read are dropped and reported, and never stop it receiving.
  * - A remembered rule query answers exactly as jDREW does (second argument: a Service.ruleml to query).
+ * - An operation's queue holds the larger of the host's default and the installed versions' buffers (QueueLimit).
  * - A completed join's numbers stop counting as waiting before its T_out publishes, so a child that comes
  *   straight back is admitted; a different token under a number still waiting is still dropped.
  */
@@ -50,6 +51,7 @@ public final class HostRuntimeCheck {
             if (args.length > 1) rememberedQueriesMatchJdrew(Files.readString(Path.of(args[1])));
             ruleNamesStayInTheirFolder();
             runtimeSemanticsReview();
+            queueSizedByInstalledVersions();
             completedJoinReleasesItsNumbers();
         } catch (Throwable t) {
             t.printStackTrace();
@@ -277,6 +279,109 @@ public final class HostRuntimeCheck {
             "allocation pool travels in the token header");
         for (String violation : violations) System.err.println("RUNTIME REVIEW: " + violation);
         check(violations.isEmpty(), "runtime semantics review: " + violations);
+    }
+
+    /**
+     * The T_in's buffer from each version's rules sizes the operation's shared queue: the host's default until the
+     * active versions together need more, then their total. A version is active while its lease (the latest notAfter
+     * of its tokens that reached the operation) has not passed. Reinstalling a version replaces its buffer.
+     */
+    static void queueSizedByInstalledVersions() throws Exception {
+        QueueCapacity.clear();
+        check(QueueCapacity.parse("<Atom><Rel>NodeType</Rel><Ind>EdgeNode</Ind></Atom><Atom><Rel>QueueLimit</Rel><Ind>10</Ind></Atom>") == 10,
+              "QueueLimit is read from a rule fragment");
+        check(QueueCapacity.parse("<Atom>\n\t<Rel> QueueLimit </Rel>\n\t<Ind> 7 </Ind></Atom>") == 7, "QueueLimit tolerates layout");
+        check(QueueCapacity.parse("<Atom><Rel>NodeType</Rel><Ind>EdgeNode</Ind></Atom>") == null, "no QueueLimit: none");
+        check(QueueCapacity.parse("<Atom><Rel>QueueLimit</Rel><Ind>0</Ind></Atom>") == null, "QueueLimit 0: none");
+        check(QueueCapacity.parse("<Atom><Rel>QueueLimit</Rel><Ind>12345678901</Ind></Atom>") == null, "oversized QueueLimit: none");
+
+        long now = 1_000_000L, later = now + 60_000;
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 50, "no version installed: the host default");
+        QueueCapacity.install("P9_Place", "op", "v001", 10);
+        QueueCapacity.install("P9_Place", "op", "v002", 20);
+        QueueCapacity.install("P9_Place", "op", "v003", 40);
+        check(QueueCapacity.capacity("P9_Place", "op", 5, now) == 5, "installed but no token yet: buffers not counted");
+        QueueCapacity.renew("P9_Place", "op", "v001", later);
+        QueueCapacity.renew("P9_Place", "op", "v002", later);
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 50, "10 + 20 active fit in the default 50: queue stays 50");
+        QueueCapacity.renew("P9_Place", "op", "v003", later);
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 70, "10 + 20 + 40 active exceed the default: queue grows to 70");
+        QueueCapacity.install("P9_Place", "op", "v003", 40);
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 70, "reinstalling a version does not count it twice");
+        QueueCapacity.install("P9_Place", "op", "v003", 5);
+        check(QueueCapacity.capacity("P9_Place", "op", 30, now) == 35, "reinstalling a version replaces its buffer");
+        QueueCapacity.install("P9_Place", "op", "v003", null);
+        check(QueueCapacity.capacity("P9_Place", "op", 20, now) == 30, "a version reinstalled with no buffer leaves the total");
+        check(QueueCapacity.capacity("P9_Place", "other", 50, now) == 50, "each operation has its own queue");
+
+        // Leases: renewed to the latest notAfter, never shortened; a passed lease stops counting until the next token.
+        QueueCapacity.renew("P9_Place", "op", "v001", now + 1_000);
+        check(QueueCapacity.capacity("P9_Place", "op", 1, now + 30_000) == 30, "an earlier notAfter does not shorten a lease");
+        QueueCapacity.renew("P9_Place", "op", "v002", later + 60_000);
+        check(QueueCapacity.capacity("P9_Place", "op", 1, later) == 30, "a lease still counts at its own notAfter");
+        check(QueueCapacity.capacity("P9_Place", "op", 1, later + 1) == 20, "v001's lease passed: only v002's 20 counts");
+        check(QueueCapacity.capacity("P9_Place", "op", 1, later + 60_001) == 1, "every lease passed: back to the default");
+        QueueCapacity.renew("P9_Place", "op", "v001", later + 200_000);
+        check(QueueCapacity.capacity("P9_Place", "op", 1, later + 100_000) == 10, "v001's next token starts a new lease");
+
+        QueueCapacity.install("P9_Place", "big", "v001", 999_999_999);
+        QueueCapacity.install("P9_Place", "big", "v002", 999_999_999);
+        QueueCapacity.renew("P9_Place", "big", "v001", later);
+        QueueCapacity.renew("P9_Place", "big", "v002", later);
+        check(QueueCapacity.capacity("P9_Place", "big", 50, now) == QueueCapacity.MAX_CAPACITY, "the total cannot overflow");
+
+        // The build version's rules can already be in the host's rule folder when an operation starts.
+        Path folder = Path.of("RuleFolder.vqc9", "opq");
+        Files.createDirectories(folder);
+        try {
+            Files.writeString(folder.resolve("P9_Place" + RuleHandler.controlFileName),
+                "<Atom><Rel>QueueLimit</Rel><Ind>60</Ind></Atom>");
+            QueueCapacity.installFromRuleFolder("P9_Place", "opq", "vqc9");
+            QueueCapacity.renew("P9_Place", "opq", "vqc9", later);
+            check(QueueCapacity.capacity("P9_Place", "opq", 50, now) == 60, "a version's buffer is read from the rule folder");
+            QueueCapacity.installFromRuleFolder("P9_Place", "opq", "vmissing");
+            QueueCapacity.renew("P9_Place", "opq", "vmissing", later);
+            check(QueueCapacity.capacity("P9_Place", "opq", 50, now) == 60, "a version with no rule folder adds nothing");
+        } finally {
+            Files.deleteIfExists(folder.resolve("P9_Place" + RuleHandler.controlFileName));
+            Files.deleteIfExists(folder);
+            Files.deleteIfExists(folder.getParent());
+        }
+
+        // The live queue: default 2; v001 needs 3 and v002 needs 2, each counting once its own tokens arrive.
+        QueueCapacity.clear();
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        List<String> reasons = new ArrayList<>();
+        try {
+            reactor.setDropHandler((tokenId, place, reason) -> reasons.add(reason));
+            java.lang.reflect.Field hostDefault = EventReactor.class.getDeclaredField("MAXQUEUE");
+            hostDefault.setAccessible(true);
+            hostDefault.setInt(reactor, 2);
+            reactor.setQueueOwner("P8_Place", "processToken");
+            QueueCapacity.install("P8_Place", "processToken", "v001", 3);
+            QueueCapacity.install("P8_Place", "processToken", "v002", 2);
+            check(reactor.getMaxQueueCapacity() == 2, "versions installed, no tokens yet: the host default");
+            for (int i = 0; i < 4; i++) reactor.putScheduledToken(versioned(packet(1100001 + i * 100, "{}", false), "v001"));
+            check(reactor.getMaxQueueCapacity() == 3, "v001's tokens arrived: capacity 3");
+            check(reactor.getQueueSize() == 3, "capacity 3: three admitted, the fourth turned away");
+            check(reasons.size() == 1 && reasons.get(0).contains("(capacity 3)"), "the drop names the capacity used: " + reasons);
+            for (int i = 0; i < 3; i++) reactor.putScheduledToken(versioned(packet(1110001 + i * 100, "{}", false), "v002"));
+            check(reactor.getQueueSize() == 5, "v002's tokens arrived too: shared capacity 5");
+            check(reasons.size() == 2 && reasons.get(1).contains("(capacity 5)"), "the next drop names the larger capacity: " + reasons);
+            String expired = versioned(packet(1120001, "{}", false), "v003").replaceAll("<notAfter>[0-9]+</notAfter>", "<notAfter>1</notAfter>");
+            QueueCapacity.install("P8_Place", "processToken", "v003", 50);
+            reactor.putScheduledToken(expired);
+            check(reactor.getMaxQueueCapacity() == 5, "an expired token starts no lease");
+        } finally {
+            reactor.shutdown();
+            QueueCapacity.clear();
+        }
+    }
+
+    static String versioned(String packet, String version) {
+        return packet.replace("<ruleBaseVersion>0</ruleBaseVersion>", "<ruleBaseVersion>" + version + "</ruleBaseVersion>");
     }
 
     /**

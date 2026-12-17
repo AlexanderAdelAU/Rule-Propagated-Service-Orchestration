@@ -446,6 +446,11 @@ public class ServiceLoader {
         }
     }
     
+    /** The version this host was built with (-buildVersion), or null before arguments are read. */
+    static String getBuildVersion() {
+        return buildVersion;
+    }
+
     public static boolean getRuleVersion(String version) {
         return VALID_RULE_SET.contains(version);
     }

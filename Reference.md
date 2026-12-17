@@ -1541,6 +1541,16 @@ has returned and been handed to T_out. T_out's activation ends after routing
 and publication, or after termination has been recorded. These are logical roles
 within the host, which remains available for subsequent tokens.
 
+**Buffer** on a T_in is how many tokens this version needs its operation to be
+able to hold waiting. Every version deployed to an operation shares one queue.
+The queue starts at the host's default (`maxQueue` in `loaderSettings.xml`,
+50), and the buffers of versions with live tokens there are taken from it; the
+queue grows only when together they need more. A version's buffer counts from
+the arrival of its first token there until every one of its tokens there has
+passed its lifetime (`notAfter`). A token arriving at a full queue is turned
+away and reported. Choose buffers from what the Node can sustain: there is no
+other upper limit. See Queueing in [Inside an orchestration host](Architecture.md#inside-an-orchestration-host).
+
 A business service consumes its named inputs and returns a result. Where routing
 is conditional, the result includes a routing value such as `approved` or `declined`.
 The service interprets business meaning; the fabric matches the value against
