@@ -150,7 +150,11 @@ flowchart TB
   the next operation only, so a workflow that has synchronised is not held behind new arrivals.
 - **T_in.** The orchestration thread buffers the token. At a join it holds the inputs, keyed by
   workflow and version, until every input named by the operation's canonical binding has
-  arrived.
+  arrived. A token leaves the queue when the orchestration thread takes it; a join input then
+  waits in the T_in's join store, where the queue can still see its number, so a different token
+  under that number is not admitted. When the join completes, its inputs go to the Place and its
+  numbers stop counting as waiting before the T_out publishes, so a child that comes straight
+  back is admitted.
 - **P.** `ServiceHelper` calls the Place Service: the class the catalogue names, by Java
   reflection, or the deployment's REST endpoint through `RestAdapter`.
 - **T_out.** `TransitionHandler` takes the transition's control role from the rules (edge,
