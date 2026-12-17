@@ -3284,9 +3284,25 @@ public class PetriNetAnalyzer {
                 else arrivals.add(new Hop(token, null, to, at));
             }
         }
+        List<Hop> recorded = new ArrayList<>();
         for (ServiceContribution sc : contributions)
-            if (sc.placeName != null && sc.arrivalTime > 0) arrivals.add(new Hop(sc.sequenceId, null, sc.placeName, sc.arrivalTime));
-        return clockOffsetBounds(sends, arrivals);
+            if (sc.placeName != null && sc.arrivalTime > 0) recorded.add(new Hop(sc.sequenceId, null, sc.placeName, sc.arrivalTime));
+        return clockOffsetBounds(sends, arrivalsForOffsets(arrivals, recorded));
+    }
+
+    /**
+     * The arrivals to pair with sends: each token's own arrival at a place (BUFFERED, by the receiver's clock), and a
+     * service record's arrival time only for a token and place with no BUFFERED record (recordings made without them).
+     * At a join, a service record is filed under the continuing token but carries the arrival of the token that
+     * completed the join; where a send never arrived (a run's last hop), that record could be paired instead and look
+     * like a token arriving before it was sent.
+     */
+    public static List<Hop> arrivalsForOffsets(List<Hop> buffered, List<Hop> serviceRecords) {
+        List<Hop> arrivals = new ArrayList<>(buffered);
+        Set<String> own = new HashSet<>();
+        for (Hop a : buffered) own.add(a.token + "|" + a.to);
+        for (Hop r : serviceRecords) if (!own.contains(r.token + "|" + r.to)) arrivals.add(r);
+        return arrivals;
     }
 
     private static class JoinTemporalAccumulator {

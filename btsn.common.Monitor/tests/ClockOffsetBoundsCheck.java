@@ -46,6 +46,24 @@ public final class ClockOffsetBoundsCheck {
         ClockOffsetBound open = PetriNetAnalyzer.clockOffsetBounds(
             List.of(new Hop(1, "P1_Place", "P3_Place", 1000)), List.of(new Hop(1, null, "P3_Place", 1040))).get("P1_Place / P3_Place");
         check(open.lower == null && open.upper == 40 && open.describe().contains("at most 40 ms"), open.describe());
+        // The live Dining Philosophers flag, on one machine: 1000001's last send P2 -> P1 (at 10000) never arrived.
+        // At P1's previous join the service record is filed under 1000001 but carries 1000002's arrival (9815).
+        List<Hop> dpSends = List.of(
+            new Hop(1000001, "P2_Place", "P1_Place", 9532), new Hop(1000001, "P1_Place", "P2_Place", 9880),
+            new Hop(1000001, "P2_Place", "P1_Place", 10000));
+        List<Hop> dpBuffered = List.of(new Hop(1000001, null, "P1_Place", 9540), new Hop(1000001, null, "P2_Place", 9888));
+        List<Hop> dpRecords = List.of(new Hop(1000001, null, "P1_Place", 9815));
+        java.util.ArrayList<Hop> mixed = new java.util.ArrayList<>(dpBuffered); mixed.addAll(dpRecords);
+        check(PetriNetAnalyzer.clockOffsetBounds(dpSends, mixed).get("P1_Place / P2_Place").contradictory(),
+              "With the join record as an arrival, the last send pairs with it and is flagged");
+        ClockOffsetBound dp = PetriNetAnalyzer.clockOffsetBounds(dpSends, PetriNetAnalyzer.arrivalsForOffsets(dpBuffered, dpRecords))
+            .get("P1_Place / P2_Place");
+        check(!dp.contradictory() && dp.lower == -8 && dp.upper == 8 && dp.hopsBtoA == 1,
+              "Own arrivals only: one clock fits and the unarrived send is left out: " + dp.describe());
+        // A recording without BUFFERED records still uses the service records.
+        check(PetriNetAnalyzer.arrivalsForOffsets(List.of(), dpRecords).size() == 1, "service records are the fallback");
+        check(PetriNetAnalyzer.arrivalsForOffsets(List.of(new Hop(1000001, null, "P2_Place", 9888)), dpRecords).size() == 2,
+              "a record is used for a place where the token's own arrival was not recorded");
         System.out.println("PASS: " + checks + " clock-offset bound checks");
     }
 }
