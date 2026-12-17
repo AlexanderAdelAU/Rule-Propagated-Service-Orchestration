@@ -929,13 +929,13 @@ public class EventReactor extends Thread {
 	 * and report an expired token without handing it to the Place.
 	 */
 	public synchronized TreeMap<Long, String> getScheduledToken() throws InterruptedException {
-		return getScheduledToken(0L);
+		return getScheduledTokenUntil(0L);
 	}
 
 	/** A join deadline can wake its owning ServiceThread even if no more packets arrive.
 	 * Zero means wait indefinitely; null means the deadline was reached.
 	 */
-	public synchronized TreeMap<Long, String> getScheduledToken(long wakeAt) throws InterruptedException {
+	public synchronized TreeMap<Long, String> getScheduledTokenUntil(long wakeAt) throws InterruptedException {
 		dataMap.clear();
 		notify();
 		while (true) {

@@ -538,14 +538,14 @@ public final class HostRuntimeCheck {
             deadlines.put(expiredKey, first);
             deadlines.put(liveKey, second);
             check(place.expireWaitingJoins(now) == first, "wake at earliest join deadline");
-            check(reactor.getScheduledToken(first) == null, "idle reactor wakes for join deadline without another arrival");
+            check(reactor.getScheduledTokenUntil(first) == null, "idle reactor wakes for join deadline without another arrival");
             check(place.expireWaitingJoins(System.currentTimeMillis()) == second, "expired join removed; live join retained");
             for (String name : List.of("argValPriorityMap", "joinContributions", "waitingAtJoin", "missingJoinInputs", "joinExpectedCounts", "sequenceIDJoinWindow")) {
                 Map<Integer, Object> map = (Map<Integer, Object>) fields.get(name);
                 check(!map.containsKey(expiredKey) && map.containsKey(liveKey), "only expired join removed from " + name);
             }
             reactor.putScheduledToken(packet(1101000, "{}", false));
-            check(reactor.getScheduledToken(second).firstEntry().getValue().contains("<sequenceId>1101000</sequenceId>"),
+            check(reactor.getScheduledTokenUntil(second).firstEntry().getValue().contains("<sequenceId>1101000</sequenceId>"),
                   "live arrivals still wake the operation before its next deadline");
             check(place.expireWaitingJoins(second) == 0L, "last join expires; no pending deadline");
         } finally {

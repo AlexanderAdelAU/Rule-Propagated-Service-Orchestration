@@ -464,7 +464,7 @@ class ServiceThread implements Runnable {
 		         // Only the owning operation thread mutates join state. Wake at its earliest
 	            // pending join deadline even if the queue is empty and no partner arrives.
 	            long wakeAt = expireWaitingJoins(System.currentTimeMillis());
-	            dataMap = thread.getScheduledToken(wakeAt);
+	            dataMap = thread.getScheduledTokenUntil(wakeAt);
 	            if (dataMap == null) continue;
 	            // MARKING CAPTURE: Get buffer state AFTER dequeuing
 	            // This captures "tokens still waiting" not "tokens including this one"
