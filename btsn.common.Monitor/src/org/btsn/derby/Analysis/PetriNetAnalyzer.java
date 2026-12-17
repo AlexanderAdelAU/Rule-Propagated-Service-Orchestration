@@ -3266,7 +3266,22 @@ public class PetriNetAnalyzer {
         return bounds;
     }
 
-    /** Sends are EXIT records toward another place; arrivals are BUFFERED records and recorded service arrival times. */
+    /**
+     * Prefer the individual token's BUFFERED record. A service timing row at a join
+     * names the surviving token, but its arrival time can belong to the last input,
+     * not that survivor. Mixing both sources can match a send to the wrong visit.
+     * Retain service timing only as a legacy fallback for identities without BUFFERED records.
+     */
+    public static List<Hop> hopArrivals(List<Hop> buffered, List<Hop> serviceArrivals) {
+        Set<String> recorded = new HashSet<>();
+        List<Hop> result = new ArrayList<>(buffered);
+        for (Hop hop : buffered) recorded.add(hop.token + "|" + hop.to);
+        for (Hop hop : serviceArrivals)
+            if (!recorded.contains(hop.token + "|" + hop.to)) result.add(hop);
+        return result;
+    }
+
+    /** Sends are EXIT records toward another place; arrivals prefer individual BUFFERED records. */
     private Map<String, ClockOffsetBound> clockOffsetBounds(Connection conn, int workflowBase,
                                                           List<ServiceContribution> contributions) throws SQLException {
         List<Hop> sends = new ArrayList<>(), arrivals = new ArrayList<>();
@@ -3284,9 +3299,10 @@ public class PetriNetAnalyzer {
                 else arrivals.add(new Hop(token, null, to, at));
             }
         }
+        List<Hop> serviceArrivals = new ArrayList<>();
         for (ServiceContribution sc : contributions)
-            if (sc.placeName != null && sc.arrivalTime > 0) arrivals.add(new Hop(sc.sequenceId, null, sc.placeName, sc.arrivalTime));
-        return clockOffsetBounds(sends, arrivals);
+            if (sc.placeName != null && sc.arrivalTime > 0) serviceArrivals.add(new Hop(sc.sequenceId, null, sc.placeName, sc.arrivalTime));
+        return clockOffsetBounds(sends, hopArrivals(arrivals, serviceArrivals));
     }
 
     private static class JoinTemporalAccumulator {

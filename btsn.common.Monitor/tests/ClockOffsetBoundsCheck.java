@@ -46,6 +46,20 @@ public final class ClockOffsetBoundsCheck {
         ClockOffsetBound open = PetriNetAnalyzer.clockOffsetBounds(
             List.of(new Hop(1, "P1_Place", "P3_Place", 1000)), List.of(new Hop(1, null, "P3_Place", 1040))).get("P1_Place / P3_Place");
         check(open.lower == null && open.upper == 40 && open.describe().contains("at most 40 ms"), open.describe());
+        // A join survivor's service row may carry another child's arrival time.
+        List<Hop> joinSends = List.of(new Hop(1, "P1_Place", "P2_Place", 1000), new Hop(2, "P2_Place", "P1_Place", 1200));
+        List<Hop> buffered = List.of(new Hop(1, null, "P2_Place", 1004), new Hop(2, null, "P1_Place", 1203));
+        List<Hop> serviceArrivals = List.of(new Hop(1, null, "P2_Place", 999), new Hop(2, null, "P1_Place", 1198),
+            new Hop(3, null, "P3_Place", 1400));
+        List<Hop> mixed = new java.util.ArrayList<>(buffered);
+        mixed.addAll(serviceArrivals);
+        check(PetriNetAnalyzer.clockOffsetBounds(joinSends, mixed).get("P1_Place / P2_Place").contradictory(),
+              "old mixed arrival evidence reproduces a false contradiction");
+        List<Hop> selected = PetriNetAnalyzer.hopArrivals(buffered, serviceArrivals);
+        check(selected.size() == 3 && selected.containsAll(buffered) && selected.contains(serviceArrivals.get(2)),
+              "Use BUFFERED per identity and preserve legacy fallback");
+        ClockOffsetBound joined = PetriNetAnalyzer.clockOffsetBounds(joinSends, selected).get("P1_Place / P2_Place");
+        check(joined.lower == -3 && joined.upper == 4 && !joined.contradictory(), "join service rows must not create false clock bounds: " + joined.describe());
         System.out.println("PASS: " + checks + " clock-offset bound checks");
     }
 }

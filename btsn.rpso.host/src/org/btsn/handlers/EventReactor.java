@@ -929,11 +929,27 @@ public class EventReactor extends Thread {
 	 * and report an expired token without handing it to the Place.
 	 */
 	public synchronized TreeMap<Long, String> getScheduledToken() throws InterruptedException {
+		return getScheduledTokenUntil(0L);
+	}
+
+	/** A join deadline can wake its owning ServiceThread even if no more packets arrive.
+	 * Zero means wait indefinitely; null means the deadline was reached.
+	 */
+	public synchronized TreeMap<Long, String> getScheduledTokenUntil(long wakeAt) throws InterruptedException {
 		dataMap.clear();
 		notify();
 		while (true) {
-			while (costKeyTokenMap.size() == 0)
-				wait();
+			if (wakeAt > 0 && System.currentTimeMillis() >= wakeAt) return null;
+			while (costKeyTokenMap.size() == 0) {
+				if (wakeAt == 0) {
+					wait();
+				} else {
+					long remaining = wakeAt - System.currentTimeMillis();
+					if (remaining <= 0) return null;
+					wait(remaining);
+				}
+			}
+			if (wakeAt > 0 && System.currentTimeMillis() >= wakeAt) return null;
 			long costKey = costKeyTokenMap.firstKey();
 			String packet = costKeyTokenMap.remove(costKey);
 			Integer leaving = queuedIdByKey.remove(costKey);

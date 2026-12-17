@@ -66,6 +66,7 @@ jobs:
           # The checked-in historical report is NOT used for these assertions.
           required = {
               'five initial tokens': r'Marked tokens:\s+5\b',
+              'all five tokens expired': r'Ended:\s+5 token\(s\) expired',
               'all five join sites': r'Observed join sites:\s+5\b',
               'no join-family violations': r'Join-family violations:\s+0\b',
               'structural result OK': r'Structural result:\s+\[OK\]',

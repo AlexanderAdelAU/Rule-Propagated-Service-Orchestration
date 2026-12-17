@@ -461,8 +461,11 @@ class ServiceThread implements Runnable {
 		while (!isShutdown) {
 			try {
 				
-		         // Get token FIRST (this blocks if queue is empty)
-	            dataMap = thread.getScheduledToken();
+		         // Only the owning operation thread mutates join state. Wake at its earliest
+	            // pending join deadline even if the queue is empty and no partner arrives.
+	            long wakeAt = expireWaitingJoins(System.currentTimeMillis());
+	            dataMap = thread.getScheduledTokenUntil(wakeAt);
+	            if (dataMap == null) continue;
 	            // MARKING CAPTURE: Get buffer state AFTER dequeuing
 	            // This captures "tokens still waiting" not "tokens including this one"
 	            // In a cyclic workflow, this prevents phantom accumulation
@@ -1093,8 +1096,9 @@ class ServiceThread implements Runnable {
 
 	    // Verify join window is still valid
 	    Long windowTime = sequenceIDJoinWindow.get(joinKey);
-	    if (windowTime == null || windowTime <= 0) {
+	    if (windowTime == null || AdjustJoinWindow(joinKey, windowTime) == 0L) {
 	        logger.warn("ORCHESTRATOR: Join " + joinKey + " expired during processing");
+	        instrumentJoinExpired(joinKey);
 	        safeCleanupJoin(joinKey);
 	        return;
 	    }
@@ -1233,6 +1237,25 @@ class ServiceThread implements Runnable {
 	    missingJoinInputs.remove(joinKey);
 	    joinExpectedCounts.remove(joinKey);  // FIX: Clean up expected count for this join
 	    logger.debug("ORCHESTRATOR: Cleaned up join " + joinKey);
+	}
+
+	/**
+	 * On the owning ServiceThread, retire expired waiting joins even with no new
+	 * arrivals. Keep the existing family expiry policy and failure instrumentation.
+	 * Return the next deadline (zero if no joins remain).
+	 */
+	long expireWaitingJoins(long now) {
+	    long wakeAt = 0L;
+	    for (Integer key : new ArrayList<>(joinContributions.keySet())) {
+	        Long deadline = sequenceIDJoinWindow.get(key);
+	        if (deadline == null || deadline <= now) {
+	            instrumentJoinExpired(key);
+	            safeCleanupJoin(key);
+	        } else if (wakeAt == 0L || deadline < wakeAt) {
+	            wakeAt = deadline;
+	        }
+	    }
+	    return wakeAt;
 	}
 
 	/**
