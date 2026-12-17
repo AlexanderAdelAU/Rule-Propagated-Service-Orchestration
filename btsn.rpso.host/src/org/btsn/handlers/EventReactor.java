@@ -924,23 +924,41 @@ public class EventReactor extends Thread {
 	    return returnArgs;
 	}
 	/**
-	 * Same token retrieval logic as original EventReactor
+	 * Return the next live token. Admission checks its lifetime, but it may have
+	 * expired while waiting in the T_in buffer. Release all queue bookkeeping
+	 * and report an expired token without handing it to the Place.
 	 */
 	public synchronized TreeMap<Long, String> getScheduledToken() throws InterruptedException {
-		long costKey;
 		dataMap.clear();
 		notify();
-		while (costKeyTokenMap.size() == 0)
-			wait();
-		costKey = costKeyTokenMap.firstKey();
-		dataMap.put(costKey, costKeyTokenMap.remove(costKey));
-		Integer leaving = queuedIdByKey.remove(costKey);
-		queuedAttributeByKey.remove(costKey);
-		overflowFamilyByKey.remove(costKey);
-		if (leaving != null) queuedNumbers.remove(leaving);
-		java.util.List<Integer> spares = queuedSparesByKey.remove(costKey);
-		if (spares != null) for (Integer spare : spares) queuedNumbers.remove(spare);
-		return dataMap;
+		while (true) {
+			while (costKeyTokenMap.size() == 0)
+				wait();
+			long costKey = costKeyTokenMap.firstKey();
+			String packet = costKeyTokenMap.remove(costKey);
+			Integer leaving = queuedIdByKey.remove(costKey);
+			queuedAttributeByKey.remove(costKey);
+			overflowFamilyByKey.remove(costKey);
+			if (leaving != null) queuedNumbers.remove(leaving);
+			java.util.List<Integer> spares = queuedSparesByKey.remove(costKey);
+			if (spares != null) for (Integer spare : spares) queuedNumbers.remove(spare);
+			long notAfter;
+			try {
+				notAfter = Long.parseLong(xph.findMultipleXMLItems(packet, "//joinAttribute/*").get("notAfter"));
+			} catch (Exception unreadable) {
+				lostEvents++;
+				reportDrop(packet, "dropped: the place could not read the token (no sequenceId or notAfter)");
+				continue;
+			}
+			// Match the Scheduler's admission boundary.
+			if (System.currentTimeMillis() > notAfter) {
+				lostEvents++;
+				reportDrop(packet, ServiceThread.EXPIRED_REASON);
+				continue;
+			}
+			dataMap.put(costKey, packet);
+			return dataMap;
+		}
 	}
 
 	/**
