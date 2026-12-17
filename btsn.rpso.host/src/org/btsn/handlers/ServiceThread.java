@@ -280,8 +280,8 @@ class ServiceThread implements Runnable {
 			for (int attempt = 1; attempt <= maxRetries; attempt++) {
 				try {
 					thread = new EventReactor(serviceChannel, rulePort);
-					// The queue's size comes from the versions installed at this operation; the build version's
-					// rules may already be in the host's rule folder.
+					// The queue's size comes from the buffers of the versions with live tokens at this operation;
+					// the build version's rules (and so its buffer) may already be in the host's rule folder.
 					thread.setQueueOwner(myServiceName, myOperationName);
 					QueueCapacity.installFromRuleFolder(myServiceName, myOperationName, ServiceLoader.getBuildVersion());
 					thread.setDropHandler((tokenId, place, reason) -> instrumentTokenFailed(tokenId, place, reason));

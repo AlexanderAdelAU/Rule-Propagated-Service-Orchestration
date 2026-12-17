@@ -146,11 +146,13 @@ flowchart TB
   At a full queue it drops and reports an arriving token too, unless part of a join for that
   token's workflow is already waiting at the operation, so the join can still complete. The queue
   is the T_in's buffer, shared by every version installed at the operation. Each version's rules
-  carry the buffer its model sets on that T_in (`QueueLimit`), counted when the version is installed
-  and so before its first token. The versions' buffers are taken from the host's default
-  (`maxQueue` in `loaderSettings.xml`), and the queue grows only when together they need more: its
-  capacity is the larger of the default and their total. A join may overflow it by up to its
-  capacity again, so it never holds more than twice that. Otherwise
+  carry the buffer its model sets on that T_in (`QueueLimit`). A version's buffer counts while it
+  holds a lease on the operation: each of its tokens arriving there extends the lease to that
+  token's `notAfter`, so the buffer lapses once every token of the version there has passed its
+  lifetime, and the version's next token renews it. The active versions' buffers are taken from the
+  host's default (`maxQueue` in `loaderSettings.xml`), and the queue grows only when together they
+  need more: its capacity is the larger of the default and their total. A join may overflow it by
+  up to its capacity again, so it never holds more than twice that. Otherwise
   it orders the queue by token number, so lower versions are served first: the static priority
   between versions. A token that has just left a completed join is served ahead of the others at
   the next operation only, so a workflow that has synchronised is not held behind new arrivals.

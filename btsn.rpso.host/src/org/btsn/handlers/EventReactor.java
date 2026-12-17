@@ -634,8 +634,22 @@ public class EventReactor extends Thread {
 	private volatile String queueService, queueOperation;
 	public void setQueueOwner(String service, String operation) { queueService = service; queueOperation = operation; }
 
-	/** The queue's size now: the host's default (MAXQUEUE), or more when the installed versions' buffers need it. */
+	/** The queue's size now: the host's default (MAXQUEUE), or more when the active versions' buffers need it. */
 	int queueCapacity() { return QueueCapacity.capacity(queueService, queueOperation, MAXQUEUE); }
+
+	/** An arriving token renews its version's lease on this queue until the token's notAfter (QueueCapacity). */
+	private void renewLease(String servicePacket) {
+		if (queueService == null || queueOperation == null) return;
+		try {
+			String version = xph.findMultipleXMLItems(servicePacket, "//header/*").get("ruleBaseVersion");
+			String notAfter = xph.findMultipleXMLItems(servicePacket, "//joinAttribute/*").get("notAfter");
+			if (version == null || notAfter == null) return; // the Scheduler drops a token it cannot read
+			long until = Long.parseLong(notAfter.trim());
+			if (until >= System.currentTimeMillis()) QueueCapacity.renew(queueService, queueOperation, version, until);
+		} catch (Exception unreadable) {
+			// The Scheduler reports a token it cannot read; such a token renews nothing.
+		}
+	}
 
 	/** The token number behind each queue key, and the numbers in the queue: number -> stamp (or HELD... for spares). */
 	private final java.util.Map<Long, Integer> queuedIdByKey = new java.util.HashMap<>();
@@ -684,6 +698,8 @@ public class EventReactor extends Thread {
 	//	System.out.println(servicePacket);
 	//	System.out.println("=== END RECEIVED PACKET ===");
 		
+		// The token renews its version's lease first, so its version's buffer counts for its own admission.
+		renewLease(servicePacket);
 		final int capacity = queueCapacity();
 		int queueAction = capacity - costKeyTokenMap.size();
 		final String servicePacketForAdmission = servicePacket;

@@ -223,8 +223,8 @@ public class RuleHandler {
             	    "</rulepayload>";
             // Register the version before committing: the deployer fires tokens as soon as every host has
             // committed, and a token arriving before registration would be dropped as an unknown version.
-            // The version's buffer joins the operation's queue before the version is committed, so it is counted
-            // before the version's first token can arrive.
+            // Record the version's buffer before the version is committed, so it is known before the version's first
+            // token arrives; that token's lease makes it count.
             QueueCapacity.install(serviceName, operationName, ruleBaseVersion, QueueCapacity.parse(cdata));
             ServiceLoader.setRuleVersion(ruleBaseVersion, true);
             sendCommitment(commitmentMessage);
