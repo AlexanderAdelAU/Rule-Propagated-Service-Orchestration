@@ -1,0 +1,36 @@
+name: Two sleeping barbers - Process Editor proposal
+on:
+  push:
+    branches: [two-barber-model-proposal]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  draw-proposal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Ant and Xvfb
+        run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
+      - name: Draw and reopen with actual Process Editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          ant -f btsn.workflowEditor/build.xml compile
+          cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+          mkdir -p ci-proposal/classes
+          javac -cp "$cp" -d ci-proposal/classes btsn.workflowEditor/tests/com/editor/TwoBarberProposal.java
+          xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-proposal/classes:$cp" com.editor.TwoBarberProposal "$PWD/ci-proposal/output"
+      - name: Upload editable proposal and actual editor screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: two-barbers-editor-proposal
+          path: ci-proposal/output/
+          if-no-files-found: warn
+          retention-days: 30
