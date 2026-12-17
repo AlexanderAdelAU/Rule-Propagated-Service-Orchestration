@@ -31,6 +31,8 @@ import org.btsn.utils.XPathHelperCommon;
  * - Packets a place cannot read are dropped and reported, and never stop it receiving.
  * - A remembered rule query answers exactly as jDREW does (second argument: a Service.ruleml to query).
  * - An operation's queue holds the larger of the host's default and the installed versions' buffers (QueueLimit).
+ * - A completed join's numbers stop counting as waiting before its T_out publishes, so a child that comes
+ *   straight back is admitted; a different token under a number still waiting is still dropped.
  */
 public final class HostRuntimeCheck {
     private static int checks;
@@ -50,6 +52,7 @@ public final class HostRuntimeCheck {
             ruleNamesStayInTheirFolder();
             runtimeSemanticsReview();
             queueSizedByInstalledVersions();
+            completedJoinReleasesItsNumbers();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -379,6 +382,74 @@ public final class HostRuntimeCheck {
 
     static String versioned(String packet, String version) {
         return packet.replace("<ruleBaseVersion>0</ruleBaseVersion>", "<ruleBaseVersion>" + version + "</ruleBaseVersion>");
+    }
+
+    /**
+     * The race seen in the live Dining Philosophers check: a join completes at a place, its T_out sends a child, and
+     * the child comes back (a new origin, a managed number) before the T_out has finished. The completed join's
+     * numbers must no longer count as waiting, or the returning child is dropped as a conflicting token.
+     */
+    @SuppressWarnings("unchecked")
+    static void completedJoinReleasesItsNumbers() throws Exception {
+        java.lang.reflect.Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        Object unsafe = unsafeField.get(null);
+        ServiceThread place = (ServiceThread) unsafe.getClass().getMethod("allocateInstance", Class.class)
+            .invoke(unsafe, ServiceThread.class);
+        java.util.concurrent.ConcurrentHashMap<Integer, java.util.concurrent.ConcurrentHashMap<Integer, String>> waiting =
+            new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.concurrent.ConcurrentHashMap<Integer, java.util.Set<String>> missing = new java.util.concurrent.ConcurrentHashMap<>();
+        for (String[] f : new String[][] { { "waitingAtJoin", "" }, { "missingJoinInputs", "" } }) {
+            java.lang.reflect.Field field = ServiceThread.class.getDeclaredField(f[0]);
+            field.setAccessible(true);
+            field.set(place, f[0].equals("waitingAtJoin") ? waiting : missing);
+        }
+
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        List<String> drops = new ArrayList<>();
+        try {
+            reactor.setDropHandler((tokenId, at, reason) -> drops.add(tokenId + " " + reason));
+            reactor.setTokenNumberListener(new EventReactor.TokenNumberListener() {   // as ServiceThread wires it
+                public Map<Integer, String> waitingAtJoins() {
+                    Map<Integer, String> all = new java.util.HashMap<>();
+                    for (Map<Integer, String> join : waiting.values()) all.putAll(join);
+                    return all;
+                }
+                public void renamed(int oldId, int newId, String at) {}
+                public void repeated(int tokenId, String at) {}
+                public boolean joinWaitingFor(int tokenId) { return false; }
+            });
+
+            // P1 has joined 1090001 + 1090002; its T_out is still publishing when 1090001 comes back.
+            waiting.put(1090000, new java.util.concurrent.ConcurrentHashMap<>(Map.of(1090001, "origin-a", 1090002, "origin-b")));
+            missing.put(1090000, java.util.Set.of());
+            reactor.putScheduledToken(managed(packet(1090001, "{}", false), "origin-c"));
+            check(drops.size() == 1 && drops.get(0).contains("conflicting managed token number 1090001"),
+                  "before the release, the returning child is taken for a conflicting token: " + drops);
+            int queued = reactor.getQueueSize();
+
+            place.releaseCompletedJoin(1090000);
+            check(!waiting.containsKey(1090000) && !missing.containsKey(1090000), "the completed join no longer counts as waiting");
+            reactor.putScheduledToken(managed(packet(1090001, "{}", false), "origin-c"));
+            check(drops.size() == 1, "after the release, the returning child is not dropped: " + drops);
+            check(reactor.getQueueSize() == queued + 1, "after the release, the returning child is queued");
+
+            // The defence still holds for a join that has not completed.
+            waiting.put(1095000, new java.util.concurrent.ConcurrentHashMap<>(Map.of(1095001, "origin-d")));
+            reactor.putScheduledToken(managed(packet(1095001, "{}", false), "origin-e"));
+            check(drops.size() == 2 && drops.get(1).contains("conflicting managed token number 1095001"),
+                  "a different token under a number still waiting is still dropped: " + drops);
+        } finally {
+            reactor.shutdown();
+        }
+    }
+
+    /** A packet carrying an origin stamp and a managed (allocation-pool) number, as a fork child does. */
+    static String managed(String packet, String origin) {
+        return packet.replaceFirst("<sequenceId>", "<" + TokenNumbers.ORIGIN + ">" + origin + "</" + TokenNumbers.ORIGIN + "><"
+            + ServiceThread.ALLOCATION_POOL + ">1</" + ServiceThread.ALLOCATION_POOL + "><sequenceId>");
     }
 
     static boolean throwsNoSuchElement(org.btsn.utils.OOjdrewAPI engine) {

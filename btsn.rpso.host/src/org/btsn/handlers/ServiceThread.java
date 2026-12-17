@@ -1205,9 +1205,21 @@ class ServiceThread implements Runnable {
 	    // ensuring post-join tokens are dequeued ahead of normal tokens.
 	    monitorDataMap.put("completedJoin", "true");
 	    
+	    releaseCompletedJoin(joinKey);
 	    processControlNode();
 
 	    logger.info("ORCHESTRATOR: Service " + serviceName + " sequence ID: " + sequenceID + " complete.");
+	}
+
+	/**
+	 * A completed join's inputs have been taken by this Place, so none of its numbers is waiting at the T_in any
+	 * longer. Release them before the T_out publishes: a child can come back to this place before the T_out has
+	 * finished, and must not then be taken for a different token holding a number still waiting here. The rest of
+	 * the join's record is cleaned up after the T_out, as before.
+	 */
+	void releaseCompletedJoin(Integer joinKey) {
+	    waitingAtJoin.remove(joinKey);
+	    missingJoinInputs.remove(joinKey);
 	}
 	
 	/**
@@ -1274,6 +1286,7 @@ class ServiceThread implements Runnable {
 			// PRIORITY FIX: Signal that this token has completed a join (SEQUENTIAL mode).
 			monitorDataMap.put("completedJoin", "true");
 			
+			releaseCompletedJoin(joinKey);
 			processControlNode();
 
 			logger.info("ORCHESTRATOR: Service " + serviceName + " sequence ID: " + sequenceID + " complete.");
