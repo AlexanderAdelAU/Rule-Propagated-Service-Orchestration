@@ -54,6 +54,7 @@ public final class HostRuntimeCheck {
             queueSizedByInstalledVersions();
             completedJoinReleasesItsNumbers();
             expiredQueuedTokensNeverReachPlace();
+            waitingJoinDeadlineWakesIdleOperation();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -495,6 +496,59 @@ public final class HostRuntimeCheck {
                   "a later live arrival wakes the consumer normally");
         } finally {
             consumer.shutdownNow();
+            reactor.shutdown();
+        }
+    }
+
+    /** No partner is needed to wake the operation when its pending join expires. */
+    @SuppressWarnings("unchecked")
+    static void waitingJoinDeadlineWakesIdleOperation() throws Exception {
+        java.lang.reflect.Field uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        uf.setAccessible(true);
+        Object unsafe = uf.get(null);
+        ServiceThread place = (ServiceThread) unsafe.getClass().getMethod("allocateInstance", Class.class)
+            .invoke(unsafe, ServiceThread.class);
+        Map<String, Object> fields = new java.util.HashMap<>();
+        for (String field : List.of("argValPriorityMap", "joinContributions", "waitingAtJoin", "missingJoinInputs", "joinExpectedCounts"))
+            fields.put(field, new java.util.concurrent.ConcurrentHashMap<>());
+        TreeMap<Integer, Long> deadlines = new TreeMap<>();
+        fields.put("sequenceIDJoinWindow", deadlines);
+        java.lang.reflect.Field loggerField = ServiceThread.class.getDeclaredField("logger");
+        fields.put("logger", loggerField.getType().getMethod("getLogger", String.class).invoke(null, ServiceThread.class.getName()));
+        for (Map.Entry<String, Object> entry : fields.entrySet()) {
+            java.lang.reflect.Field field = ServiceThread.class.getDeclaredField(entry.getKey());
+            field.setAccessible(true);
+            field.set(place, entry.getValue());
+        }
+        int expiredKey = 1100000, liveKey = 1100100;
+        for (int key : List.of(expiredKey, liveKey)) {
+            for (String name : List.of("argValPriorityMap", "joinContributions", "waitingAtJoin", "missingJoinInputs", "joinExpectedCounts")) {
+                Object value = name.equals("joinContributions") ? new ArrayList<>() :
+                    name.equals("argValPriorityMap") ? new java.util.concurrent.ConcurrentSkipListMap<>() :
+                    name.equals("waitingAtJoin") ? new java.util.concurrent.ConcurrentHashMap<>(Map.of(key + 1, "waiting")) :
+                    name.equals("missingJoinInputs") ? java.util.Set.of("partner") : 2;
+                ((Map<Integer, Object>) fields.get(name)).put(key, value);
+            }
+        }
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        try {
+            long now = System.currentTimeMillis(), first = now + 100, second = now + 60000;
+            deadlines.put(expiredKey, first);
+            deadlines.put(liveKey, second);
+            check(place.expireWaitingJoins(now) == first, "wake at earliest join deadline");
+            check(reactor.getScheduledToken(first) == null, "idle reactor wakes for join deadline without another arrival");
+            check(place.expireWaitingJoins(System.currentTimeMillis()) == second, "expired join removed; live join retained");
+            for (String name : List.of("argValPriorityMap", "joinContributions", "waitingAtJoin", "missingJoinInputs", "joinExpectedCounts", "sequenceIDJoinWindow")) {
+                Map<Integer, Object> map = (Map<Integer, Object>) fields.get(name);
+                check(!map.containsKey(expiredKey) && map.containsKey(liveKey), "only expired join removed from " + name);
+            }
+            reactor.putScheduledToken(packet(1101000, "{}", false));
+            check(reactor.getScheduledToken(second).firstEntry().getValue().contains("<sequenceId>1101000</sequenceId>"),
+                  "live arrivals still wake the operation before its next deadline");
+            check(place.expireWaitingJoins(second) == 0L, "last join expires; no pending deadline");
+        } finally {
             reactor.shutdown();
         }
     }
