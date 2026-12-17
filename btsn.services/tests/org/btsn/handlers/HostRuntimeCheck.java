@@ -53,6 +53,7 @@ public final class HostRuntimeCheck {
             runtimeSemanticsReview();
             queueSizedByInstalledVersions();
             completedJoinReleasesItsNumbers();
+            expiredQueuedTokensNeverReachPlace();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -442,6 +443,58 @@ public final class HostRuntimeCheck {
             check(drops.size() == 2 && drops.get(1).contains("conflicting managed token number 1095001"),
                   "a different token under a number still waiting is still dropped: " + drops);
         } finally {
+            reactor.shutdown();
+        }
+    }
+
+    /** A token valid at admission can expire before T_in takes it from the queue. */
+    static void expiredQueuedTokensNeverReachPlace() throws Exception {
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        List<String> drops = new java.util.concurrent.CopyOnWriteArrayList<>();
+        reactor.setDropHandler((id, place, reason) -> drops.add(id + " " + reason));
+        ExecutorService consumer = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r); t.setDaemon(true); return t;
+        });
+        try {
+            long deadline = System.currentTimeMillis() + 2000;
+            String expired = packet(1080001, "{}", false)
+                .replaceAll("<notAfter>\\d+</notAfter>", "<notAfter>" + deadline + "</notAfter>")
+                .replaceFirst("<sequenceId>", "<origin>before</origin><heldIds>1080001,1080002</heldIds><allocationPool>0</allocationPool><sequenceId>");
+            reactor.putScheduledToken(expired);
+            reactor.putScheduledToken(packet(1081000, "{}", false));
+            check(reactor.getQueueSize() == 2 && drops.isEmpty(), "both tokens valid on admission");
+            while (System.currentTimeMillis() <= deadline) Thread.sleep(5);
+            Future<TreeMap<Long, String>> next = consumer.submit(reactor::getScheduledToken);
+            String received = next.get(10, TimeUnit.SECONDS).firstEntry().getValue();
+            check(received.contains("<sequenceId>1081000</sequenceId>"), "expired head skipped; live token delivered");
+            check(drops.equals(List.of("1080001 " + ServiceThread.EXPIRED_REASON)), "expired token reported exactly once: " + drops);
+            check(reactor.getQueueSize() == 0, "both queue entries removed");
+
+            // Expiry releases held-number bookkeeping as well as the queue slot.
+            reactor.putScheduledToken(managed(packet(1080002, "{}", false), "after"));
+            check(reactor.getQueueSize() == 1 && drops.size() == 1, "held number no longer recorded in queue");
+            check(reactor.getScheduledToken().firstEntry().getValue().contains("<sequenceId>1080002</sequenceId>"),
+                  "new test packet is dequeued unchanged");
+
+            // An all-expired queue must not return empty data or an expired token.
+            deadline = System.currentTimeMillis() + 2000;
+            reactor.putScheduledToken(packet(1082000, "{}", false)
+                .replaceAll("<notAfter>\\d+</notAfter>", "<notAfter>" + deadline + "</notAfter>"));
+            check(reactor.getQueueSize() == 1, "last token admitted before deadline");
+            while (System.currentTimeMillis() <= deadline) Thread.sleep(5);
+            Future<TreeMap<Long, String>> waiting = consumer.submit(reactor::getScheduledToken);
+            long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (drops.size() < 2 && System.nanoTime() < waitUntil) Thread.sleep(5);
+            check(drops.equals(List.of("1080001 " + ServiceThread.EXPIRED_REASON, "1082000 " + ServiceThread.EXPIRED_REASON)),
+                  "last expired token reported without another arrival: " + drops);
+            check(!waiting.isDone() && reactor.getQueueSize() == 0, "consumer waits again when all entries expired");
+            reactor.putScheduledToken(packet(1083000, "{}", false));
+            check(waiting.get(10, TimeUnit.SECONDS).firstEntry().getValue().contains("<sequenceId>1083000</sequenceId>"),
+                  "a later live arrival wakes the consumer normally");
+        } finally {
+            consumer.shutdownNow();
             reactor.shutdown();
         }
     }
