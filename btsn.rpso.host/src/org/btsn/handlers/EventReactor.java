@@ -754,6 +754,14 @@ public class EventReactor extends Thread {
 		reportDrop(refusal.packet, reason);
 	}
 
+	/** Common view of numbers already owned by waiting tokens. */
+	private java.util.Map<Integer,String> waitingNumbers(TokenNumberListener listener) {
+		java.util.Map<Integer,String> inUse = new java.util.HashMap<>();
+		if (listener != null) inUse.putAll(listener.waitingAtJoins());
+		inUse.putAll(queuedNumbers);
+		return inUse;
+	}
+
 	private synchronized BufferRefusal admitScheduledToken(String servicePacket) throws InterruptedException, IOException {
 		// === DEBUG: Show what we received ===
 	//	System.out.println("=== DEBUG: EVENTREACTOR RECEIVED ===");
@@ -826,11 +834,16 @@ public class EventReactor extends Thread {
 					String place = destination.get("serviceName");
 					String operation = destination.get("operation");
 					TokenNumberListener listener = tokenNumberListener;
+					TokenNumbers.Arrival identity = TokenNumbers.classify(header.get(TokenNumbers.ORIGIN),
+							waitingNumbers(listener).get(id));
+					if (id > 0 && id / 1_000_000 != 999 && identity == TokenNumbers.Arrival.REPEAT) {
+						if (listener != null) listener.repeated(id, place);
+						return null;
+					}
 					if (id > 0 && id / 1_000_000 != 999 && place != null && operation != null
 							&& (queueService == null || queueService.equals(place))
 							&& (queueOperation == null || queueOperation.equals(operation))
-							&& !queuedNumbers.containsKey(id)
-							&& (listener == null || !listener.waitingAtJoins().containsKey(id))) {
+							&& identity == TokenNumbers.Arrival.NEW) {
 						return new BufferRefusal(servicePacket, handler, capacity, costKeyTokenMap.size(), now, deadline);
 					}
 				} catch (Exception invalid) {
@@ -884,9 +897,7 @@ public class EventReactor extends Thread {
 		boolean admin = arrivingId > 0 && arrivingId / 1_000_000 == 999;
 		if (arrivingId > 0 && !admin) {
 			TokenNumberListener listener = tokenNumberListener;
-			java.util.Map<Integer, String> inUse = new java.util.HashMap<>();
-			if (listener != null) inUse.putAll(listener.waitingAtJoins());
-			inUse.putAll(queuedNumbers);
+			java.util.Map<Integer, String> inUse = waitingNumbers(listener);
 			switch (TokenNumbers.classify(arrivingOrigin, inUse.get(arrivingId))) {
 			case REPEAT:
 				System.err.println("Token " + arrivingId + " delivered a second time at " + place + ": the copy is discarded");

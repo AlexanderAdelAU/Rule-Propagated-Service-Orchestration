@@ -373,53 +373,19 @@ class ServiceThread implements Runnable {
 	EventReactor.BufferDisposition routeBufferRefusal(EventReactor.BufferRefusal refusal) {
 		String full = "dropped: the place's queue was full (capacity " + refusal.capacity + ")";
 		try {
-			incomingXMLPayLoad = refusal.packet;
-			outgoingXMLPayLoad = refusal.packet;
-			headerMap = xph.findMultipleXMLItems(refusal.packet, "//header/*");
-			attrMap = xph.findMultipleXMLItems(refusal.packet, "//joinAttribute/*");
-			serviceMap = xph.findMultipleXMLItems(refusal.packet, "//service/*");
-			monitorDataMap = xph.findMultipleXMLItems(refusal.packet, "//monitorData/*");
-			serviceName = serviceMap.get("serviceName");
-			operationName = serviceMap.get("operation");
-			ruleBaseVersion = headerMap.get("ruleBaseVersion");
-			phaseSequenceID = Integer.parseInt(headerMap.get("sequenceId"));
-			sequenceID = phaseSequenceID;
-			long notAfter = Long.parseLong(attrMap.get("notAfter"));
-			if (System.currentTimeMillis() > notAfter) return EventReactor.BufferDisposition.dropped(EXPIRED_REASON);
-			if (!myServiceName.equals(serviceName) || !myOperationName.equals(operationName)
-					|| !VersionConstants.getVersionFromSequenceId(phaseSequenceID).equals(ruleBaseVersion)
-					|| !ServiceLoader.getRuleVersion(ruleBaseVersion))
-				return EventReactor.BufferDisposition.dropped(full + "; invalid destination or rule version");
-
-			// A refused arrival has neither BUFFERED nor ENTER. Preserve its original
-			// generation record before consuming the generator stamp for the next hop.
-			if (petriNetHelper != null) petriNetHelper.recordBufferRefusal(phaseSequenceID, serviceName,
-					monitorDataMap, refusal.waiting, refusal.capacity, refusal.refusedAt);
-			monitorDataMap.put("eventGeneratorTimestamp", "0");
-			clearCompletedJoin(monitorDataMap);
-			monitorDataMap.put("eventArrivalTime", Long.toString(refusal.refusedAt));
-
-			nodeType = null;
-			returnAttributeName = null;
-			if (!useRuleBase(ruleBaseVersion)) return EventReactor.BufferDisposition.dropped(full + "; no installed routing rules");
-			getThisNodeType();
-			getThisServiceOperationParameters(serviceName, operationName);
-			// Initial live scope: ordinary single-input guarded T_out. A refused
-			// join input must not impersonate a completed join or a business result.
-			if (inputCollection.size() != 1 || !hasCanonicalBinding(serviceName, operationName, attrMap.get("attributeName"))
-					|| !("GatewayNode".equals(nodeType) || "XorNode".equals(nodeType)))
-				return EventReactor.BufferDisposition.dropped(full);
-			getNextService();
+			preparePacket(refusal.packet);
 			emulatedReturn = refusal.outcome;
-			emulatedDeadline = notAfter;
+			emulatedDeadline = refusal.notAfter;
 			emulatedFailurePrefix = full;
 			emulatedDisposition = EventReactor.BufferDisposition.dropped(full + "; NO_EXPLICIT_GUARD");
-			// The normal gateway/XOR receives a normal ServiceResult at its ordinary
-			// invocation boundary. No second rule interpreter or destination selector.
-			if ("GatewayNode".equals(nodeType))
-				nodeTypeProcessor.processGatewayType(serviceName, operationName, new ArrayList<>());
-			else
-				nodeTypeProcessor.processXorType(serviceName, operationName, new ArrayList<>());
+			bufferSizeAtDequeue = refusal.waiting;
+			maxQueueCapacity = refusal.capacity;
+			int id = Integer.parseInt(headerMap.get("sequenceId"));
+			if (petriNetHelper != null) petriNetHelper.recordBufferRefusal(id, serviceMap.get("serviceName"),
+					monitorDataMap, refusal.waiting, refusal.capacity, refusal.refusedAt);
+			monitorDataMap.put("eventGeneratorTimestamp", "0");
+			monitorDataMap.put("eventArrivalTime", Long.toString(refusal.refusedAt));
+			parsePayLoad();
 			return emulatedDisposition;
 		} catch (Exception failure) {
 			logger.warn("Could not route refused admission", failure);
@@ -438,15 +404,19 @@ class ServiceThread implements Runnable {
 	 * No guard evaluation here: a refused token remains one unexecuted customer.
 	 * The initial scope is a single alternate service, not a fork or a signal.
 	 */
-	boolean allowSelectedRoutes(List<Integer> selected) {
-		if (!isEmulatedReturn()) return true;
+	boolean allowSelectedRoutes(String returnValue, List<Integer> selected) {
+		InfrastructureOutcome outcome = InfrastructureOutcome.fromReturnValue(returnValue);
+		if (outcome == null) return true;
+		long deadline = Long.parseLong(attrMap.get("notAfter"));
 		InfrastructureRouting.Decision decision = InfrastructureRouting.authorize(
-				RoutingMemory.read(headerMap), emulatedReturn, serviceName, operationName,
-				System.currentTimeMillis(), emulatedDeadline, nextServiceCollection, nextOperationCollection, selected);
+				RoutingMemory.read(headerMap), outcome, serviceName, operationName,
+				System.currentTimeMillis(), deadline, nextServiceCollection, nextOperationCollection, selected);
 		if (!decision.routes()) {
-			emulatedDisposition = EventReactor.BufferDisposition.dropped(
-					decision.status == InfrastructureRouting.Status.EXPIRED ? EXPIRED_REASON
-					: emulatedFailurePrefix + "; " + decision.status.name());
+			if (isEmulatedReturn())
+				emulatedDisposition = EventReactor.BufferDisposition.dropped(
+						decision.status == InfrastructureRouting.Status.EXPIRED ? EXPIRED_REASON
+						: emulatedFailurePrefix + "; " + decision.status.name());
+			else instrumentTokenFailed(phaseSequenceID, serviceName, decision.status.name());
 			return false;
 		}
 		decision.memory.writeTo(headerMap);
@@ -606,34 +576,8 @@ class ServiceThread implements Runnable {
 					break;
 				}
 
-				taskArrivalTime = System.currentTimeMillis();
-				attrMap.clear();
-				
-				// FIX: Reset per-message state that should NOT persist between messages
-				// These were causing stale values when processing different services/transitions
-				nodeType = null;
-				
 				costKey = dataMap.firstKey();
-				jsonAttributes = new jsonLibrary();
-
-				incomingXMLPayLoad = dataMap.remove(costKey);
-				headerMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//header/*");
-				attrMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//joinAttribute/*");
-				serviceMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//service/*");
-				monitorDataMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//monitorData/*");
-
-				// PRIORITY FIX: Clear completedJoin flag on arrival.
-				// This flag is set by the PREVIOUS service when publishing after a join completion.
-				// EventReactor already used it for priority queue ordering at this hop,
-				// so clear it now to prevent it propagating to subsequent hops.
-				clearCompletedJoin(monitorDataMap);
-
-				String payloadAttributeName = attrMap.get("attributeName");
-				String payloadAttributeValue = attrMap.get("attributeValue");
-
-				logger.debug("ORCHESTRATOR: Processing:: " + payloadAttributeName + " = " + payloadAttributeValue);
-
-				jsonAttributes.put(payloadAttributeName, payloadAttributeValue);
+				preparePacket(dataMap.remove(costKey));
 				parsePayLoad();
 
 			} catch (InterruptedException e) {
@@ -651,6 +595,38 @@ class ServiceThread implements Runnable {
 		}
 
 		logger.info("ServiceThread ORCHESTRATOR processing loop exited");
+	}
+
+	/** Common per-token preparation, independent of admission disposition. */
+	void preparePacket(String packet) throws Exception {
+		taskArrivalTime = System.currentTimeMillis();
+		attrMap.clear();
+		
+		// FIX: Reset per-message state that should NOT persist between messages
+		// These were causing stale values when processing different services/transitions
+		nodeType = null;
+		returnAttributeName = null;
+		
+		jsonAttributes = new jsonLibrary();
+
+		incomingXMLPayLoad = packet;
+		headerMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//header/*");
+		attrMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//joinAttribute/*");
+		serviceMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//service/*");
+		monitorDataMap = xph.findMultipleXMLItems(incomingXMLPayLoad, "//monitorData/*");
+
+		// PRIORITY FIX: Clear completedJoin flag on arrival.
+		// This flag is set by the PREVIOUS service when publishing after a join completion.
+		// EventReactor already used it for priority queue ordering at this hop,
+		// so clear it now to prevent it propagating to subsequent hops.
+		clearCompletedJoin(monitorDataMap);
+
+		String payloadAttributeName = attrMap.get("attributeName");
+		String payloadAttributeValue = attrMap.get("attributeValue");
+
+		logger.debug("ORCHESTRATOR: Processing:: " + payloadAttributeName + " = " + payloadAttributeValue);
+
+		jsonAttributes.put(payloadAttributeName, payloadAttributeValue);
 	}
 
 	public <T, E> T getKeyByValue(ConcurrentNavigableMap<T, E> map, E value) {
@@ -706,6 +682,10 @@ class ServiceThread implements Runnable {
 	        return;
 	    }
 	    logger.debug("Using RuleBaseVersion: " + ruleBaseVersion);
+	    if (isEmulatedReturn() && !VersionConstants.getVersionFromSequenceId(phaseSequenceID).equals(ruleBaseVersion)) {
+	        emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; invalid token version");
+	        return;
+	    }
 
 	    String payloadAttributeName = attrMap.get("attributeName");
 	    String payloadAttributeValue = attrMap.get("attributeValue");
@@ -714,7 +694,7 @@ class ServiceThread implements Runnable {
 	    operationName = serviceMap.get("operation");
 	    
 	    // AGNOSTIC FILTER: Only process events addressed to this ServiceThread
-	    if (!this.myServiceName.equals(serviceName)) {
+	    if (!this.myServiceName.equals(serviceName) || !this.myOperationName.equals(operationName)) {
 	        logger.debug("FILTER: Event for " + serviceName + "." + operationName + 
 	                    " ignored by " + this.myServiceName + " thread");
 	        return;
@@ -724,23 +704,6 @@ class ServiceThread implements Runnable {
 	                " accepted by " + this.myServiceName + " thread");
 	    
 	    jsonAttributes.put(payloadAttributeName, payloadAttributeValue);
-	    ConcurrentSkipListMap<String, String> incomingArgValPair = new ConcurrentSkipListMap<>();
-	    incomingArgValPair.put(payloadAttributeName, payloadAttributeValue);
-
-	    // Thread-safe join map management
-	    // The sender derives attribute names from token ID (token_branch1, token_branch2, etc.)
-	    // based on the branch number encoded in the token ID. The payloadAttributeName arrives
-	    // with the correct name so no receiver-side derivation is needed.
-	    argValPriorityMap.putIfAbsent(joinID, new ConcurrentSkipListMap<>());
-	    ConcurrentSkipListMap<String, String> currentJoinMap = argValPriorityMap.get(joinID);
-	    if (currentJoinMap != null) {
-	        currentJoinMap.putIfAbsent(payloadAttributeName, payloadAttributeValue);
-	        
-	        logger.debug("JOIN-MAP: Added key=" + payloadAttributeName + " to join " + joinID + 
-	                    " (tokenId=" + phaseSequenceID + ", mapSize=" + currentJoinMap.size() + ")");
-	    }
-
-	    sequenceIDJoinWindow.put(joinID, AdjustJoinWindow(joinID, Long.parseLong(attrMap.get("notAfter"))));
 
 	    String ruleBaseLocation = ruleBaseLocation(ruleBaseVersion);
 
@@ -791,6 +754,44 @@ class ServiceThread implements Runnable {
 	        return;
 	    }
 	    
+	    // A refused arrival shares all token and rule preparation, but cannot
+	    // acquire a buffer slot, enter a join store or claim a Place execution.
+	    if (isEmulatedReturn()) {
+	        if (System.currentTimeMillis() > emulatedDeadline) {
+	            emulatedDisposition = EventReactor.BufferDisposition.dropped(EXPIRED_REASON);
+	            return;
+	        }
+	        if (inputCollection.size() != 1
+	                || !hasCanonicalBinding(serviceName, operationName, payloadAttributeName)
+	                || !("GatewayNode".equals(nodeType) || "XorNode".equals(nodeType))) {
+	            emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; unsupported admission outcome");
+	            return;
+	        }
+	        sequenceID = joinID;
+	        inputArgs.clear();
+	        inputArgs.add(payloadAttributeValue);
+	        processControlNode();
+	        return;
+	    }
+
+	    ConcurrentSkipListMap<String, String> incomingArgValPair = new ConcurrentSkipListMap<>();
+	    incomingArgValPair.put(payloadAttributeName, payloadAttributeValue);
+
+	    // Thread-safe join map management
+	    // The sender derives attribute names from token ID (token_branch1, token_branch2, etc.)
+	    // based on the branch number encoded in the token ID. The payloadAttributeName arrives
+	    // with the correct name so no receiver-side derivation is needed.
+	    argValPriorityMap.putIfAbsent(joinID, new ConcurrentSkipListMap<>());
+	    ConcurrentSkipListMap<String, String> currentJoinMap = argValPriorityMap.get(joinID);
+	    if (currentJoinMap != null) {
+	        currentJoinMap.putIfAbsent(payloadAttributeName, payloadAttributeValue);
+	        
+	        logger.debug("JOIN-MAP: Added key=" + payloadAttributeName + " to join " + joinID + 
+	                    " (tokenId=" + phaseSequenceID + ", mapSize=" + currentJoinMap.size() + ")");
+	    }
+
+	    sequenceIDJoinWindow.put(joinID, AdjustJoinWindow(joinID, Long.parseLong(attrMap.get("notAfter"))));
+
 	    // PETRI NET: Record token entering place
 	  //  instrumentTokenEnter(phaseSequenceID, serviceName, nodeType, currentWorkflowStartTime, bufferSizeAtDequeue);
 	    instrumentTokenEnter(phaseSequenceID, serviceName, nodeType, currentWorkflowStartTime, bufferSizeAtDequeue, (inputCollection.size() > 1));    // ====================================================================
@@ -1511,20 +1512,27 @@ class ServiceThread implements Runnable {
 				servicePublishTime = System.currentTimeMillis();
 
 				logger.error("monitorIncomingEvents: " + monitorIncomingEvents);
-				if (monitorIncomingEvents) {
+				if (monitorIncomingEvents && !isEmulatedReturn()) {
 					putServicePerformanceData(sequenceID);
 				}
 
 			} catch (TransitionHandler.ForkAllocationException e) {
 				logger.error("Fork allocation rejected: " + e.getMessage());
-				instrumentTokenFailed(phaseSequenceID, serviceName, e.getMessage());
+				controlFailure(e.getMessage());
 			} catch (ServiceHelper.ServiceInvocationException e) {
 				logger.error("Error processing control node of type: " + nodeType, e);
-				instrumentTokenFailed(phaseSequenceID, serviceName, e.reason());
+				controlFailure(e.reason());
 			} catch (Exception e) {
 				logger.error("Error processing control node of type: " + nodeType, e);
+				if (isEmulatedReturn()) controlFailure("invalid routing context");
 			}
 		}
+	}
+
+	private void controlFailure(String reason) {
+		if (isEmulatedReturn())
+			emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; " + reason);
+		else instrumentTokenFailed(phaseSequenceID, serviceName, reason);
 	}
 
 
@@ -2399,8 +2407,6 @@ class ServiceThread implements Runnable {
 
 	ServiceHelper.ServiceResult callServiceWithCanonicalBinding(String service, String operation,
 			ArrayList<?> sargs, String returnAttrName) {
-		// Emulate a Place return at the invocation boundary, not at routing.
-		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
 		String currentAttribute = attrMap.get("attributeName");
 
 		if (hasCanonicalBinding(service, operation, currentAttribute)) {
@@ -2421,6 +2427,7 @@ class ServiceThread implements Runnable {
 			}
 			
 			// Pass returnAttrName parameter for token enrichment
+		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
 		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, singleParam, returnAttrName, ruleBaseVersion));
 		}
 
@@ -2435,7 +2442,8 @@ class ServiceThread implements Runnable {
 		}
 		
 		// Pass returnAttrName parameter for token enrichment
-	return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, sargs, returnAttrName, ruleBaseVersion));
+	if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
+		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, sargs, returnAttrName, ruleBaseVersion));
 	}
 
 	

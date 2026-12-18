@@ -274,6 +274,8 @@ public final class HostRuntimeCheck {
             check(calls.get() == 0 && drops.size() == 4 && drops.get(3).contains(ServiceThread.EXPIRED_REASON),
                   "expired overflow packet cannot route");
             reactor.putScheduledToken(packet(1140200, "{}", false));
+            check(calls.get() == 0 && drops.size() == 4, "repeat delivery is not rerouted or recorded as a terminal failure");
+            reactor.putScheduledToken(managed(packet(1140200, "{}", false), "conflicting-origin"));
             check(calls.get() == 0 && drops.size() == 5, "a conflicting queued number cannot be rerouted");
             check(reactor.getQueueSize() == 3, "refused tokens never occupy a buffer slot");
         } finally {
@@ -317,9 +319,20 @@ public final class HostRuntimeCheck {
                 .replace("<operation>null</operation>", "<operation>processToken</operation>")
                 .replace("<attributeName>0</attributeName>", "<attributeName>token</attributeName>");
             long deadline = Long.parseLong(XPH.findMultipleXMLItems(packet, "//joinAttribute/*").get("notAfter"));
-            ServiceThread context = new ServiceThread(root.toString(), "P4_Place", "processToken", publisher, null);
+            final int[] prepared = {0}, parsed = {0};
+            ServiceThread context = new ServiceThread(root.toString(), "P4_Place", "processToken", publisher, null) {
+                @Override void preparePacket(String packet) throws Exception {
+                    prepared[0]++;
+                    super.preparePacket(packet);
+                }
+                @Override protected void parsePayLoad() {
+                    parsed[0]++;
+                    super.parsePayLoad();
+                }
+            };
             EventReactor.BufferRefusal refusal = new EventReactor.BufferRefusal(packet, null, 3, 3, System.currentTimeMillis(), deadline);
             check(context.routeBufferRefusal(refusal).forwarded, "production T_out routes via explicit versioned rule");
+            check(prepared[0] == 1 && parsed[0] == 1, "refusal uses common packet preparation and parsePayLoad");
             check(destinations.equals(List.of("P5_Place.processToken@127.0.0.1:4005/v001")), "only model-selected destination is published: " + destinations);
             Map<String,String> header = XPH.findMultipleXMLItems(packets.get(0), "//header/*");
             check("1150000".equals(header.get("sequenceId")) && "rule-check".equals(header.get(TokenNumbers.ORIGIN))

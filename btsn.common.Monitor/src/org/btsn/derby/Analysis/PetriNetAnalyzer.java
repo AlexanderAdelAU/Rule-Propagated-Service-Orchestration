@@ -583,7 +583,11 @@ public class PetriNetAnalyzer {
     private static Map<String, Integer> failedCalls(CanonicalWorkflowAnalysis canonical) {
         Map<String, Integer> failed = new TreeMap<>();
         for (Map.Entry<String, Map<String, Integer>> place : canonical.failures.entrySet())
-            for (int count : place.getValue().values()) failed.merge(place.getKey(), count, Integer::sum);
+            for (Map.Entry<String,Integer> failure : place.getValue().entrySet()) {
+                // An admission refusal is a terminal token failure, not a failed business call.
+                if (failure.getKey().startsWith("dropped: the place's queue was full")) continue;
+                failed.merge(place.getKey(), failure.getValue(), Integer::sum);
+            }
         return failed;
     }
 

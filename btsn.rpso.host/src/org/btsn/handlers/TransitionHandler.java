@@ -369,14 +369,14 @@ class TransitionHandler {
             }
         }
 
-        if (matchingBranchIndices.isEmpty() && !defaultBranchIndices.isEmpty() && !serviceThread.isEmulatedReturn()) {
+        if (matchingBranchIndices.isEmpty() && !defaultBranchIndices.isEmpty() && InfrastructureOutcome.fromReturnValue(cleanRoutingPath) == null) {
             logger.info("XOR-DIAG: No conditions matched, using default branch(es): " + defaultBranchIndices);
             matchingBranchIndices.addAll(defaultBranchIndices);
         }
         
         logger.info("XOR-DIAG: Total matching branches: " + matchingBranchIndices.size());
 
-        if (!serviceThread.allowSelectedRoutes(matchingBranchIndices)) return;
+        if (!serviceThread.allowSelectedRoutes(cleanRoutingPath, matchingBranchIndices)) return;
         if (matchingBranchIndices.isEmpty()) {
             logger.warn("XOR: No branches matched routing decision '" + cleanRoutingPath + "' - event dropped");
             serviceThread.instrumentTokenFailed(serviceThread.getPhaseSequenceID(), serviceThread.getServiceName(),
@@ -522,13 +522,13 @@ class TransitionHandler {
         logger.info("GATEWAY-DIAG: Total matches: " + matchingIndices.size());
 
         // OTHERWISE: when no guard matches, the arc marked Otherwise (if any) is taken.
-        if (matchingIndices.isEmpty() && !serviceThread.isEmulatedReturn()) {
+        if (matchingIndices.isEmpty() && InfrastructureOutcome.fromReturnValue(cleanRoutingPath) == null) {
             for (int i = 0; i < nextServiceCollection.size(); i++)
                 if ("*OTHERWISE*".equals(cleanQuotes(String.valueOf(decisionValueCollection.get(i))))) matchingIndices.add(i);
             if (!matchingIndices.isEmpty()) logger.info("GATEWAY-DIAG: No guard matched '" + cleanRoutingPath + "' - taking the Otherwise arc");
         }
 
-        if (!serviceThread.allowSelectedRoutes(matchingIndices)) return;
+        if (!serviceThread.allowSelectedRoutes(cleanRoutingPath, matchingIndices)) return;
         if (matchingIndices.isEmpty()) {
             logger.error("GATEWAY: No destinations match routing_path '" + cleanRoutingPath + "' - token dropped");
             serviceThread.instrumentTokenFailed(serviceThread.getPhaseSequenceID(), serviceThread.getServiceName(),

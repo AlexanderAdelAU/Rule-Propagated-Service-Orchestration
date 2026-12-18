@@ -9,6 +9,15 @@ public enum InfrastructureOutcome {
     SERVICE_TIMEOUT,
     INVOCATION_FAILED;
 
+    /** Reserved return vocabulary, independent of who produced the value. */
+    static InfrastructureOutcome fromReturnValue(String value) {
+        if ("BUFFER_FULL".equals(value)) return BUFFER_FULL;
+        if ("SERVICE_UNAVAILABLE".equals(value)) return SERVICE_UNAVAILABLE;
+        if ("SERVICE_TIMEOUT".equals(value)) return SERVICE_TIMEOUT;
+        if ("INVOCATION_FAILED".equals(value)) return INVOCATION_FAILED;
+        return null;
+    }
+
     /**
      * Conservative classification of typed causes from invocation adapters.
      * A response timeout or generic failure does NOT prove the remote operation
