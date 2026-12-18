@@ -139,35 +139,35 @@ public final class HostRuntimeCheck {
         long now = 1000, deadline = 2000;
         List<String> places = List.of("P2_Place", "P3_Place", "P4_Place");
         List<String> operations = List.of("processToken", "processToken", "processToken");
-        Map<Integer,String> guards = Map.of(0, "BUFFER_FULL", 1, "*OTHERWISE*", 2, "true");
-        InfrastructureRouting.Decision first = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+        List<Integer> guards = List.of(0);
+        InfrastructureRouting.Decision first = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
             "P1_Place", "processToken", now, deadline, places, operations, guards);
         check(first.routes() && first.index == 0 && first.memory.attemptCount() == 1, "explicit full-buffer guard routes once");
         check(!first.memory.canAttempt("P1_Place", "processToken"), "source recorded before selection");
-        InfrastructureRouting.Decision second = InfrastructureRouting.select(first.memory, InfrastructureOutcome.BUFFER_FULL,
-            "P2_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), Map.of(0,"BUFFER_FULL"));
+        InfrastructureRouting.Decision second = InfrastructureRouting.authorize(first.memory, InfrastructureOutcome.BUFFER_FULL,
+            "P2_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), List.of(0));
         check(!second.routes() && second.status == InfrastructureRouting.Status.EXHAUSTED && second.memory.attemptCount() == 2,
             "two-barber loop stops without returning to P1");
-        InfrastructureRouting.Decision noGuard = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.SERVICE_TIMEOUT,
-            "P1_Place", "processToken", now, deadline, places, operations, guards);
+        InfrastructureRouting.Decision noGuard = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.SERVICE_TIMEOUT,
+            "P1_Place", "processToken", now, deadline, places, operations, List.of());
         check(!noGuard.routes() && noGuard.status == InfrastructureRouting.Status.NO_EXPLICIT_GUARD, "Otherwise does not opt into infrastructure retry");
-        InfrastructureRouting.Decision ambiguous = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
-            "P1_Place", "processToken", now, deadline, places, operations, Map.of(0,"BUFFER_FULL",1,"BUFFER_FULL"));
+        InfrastructureRouting.Decision ambiguous = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, places, operations, List.of(0,1));
         check(!ambiguous.routes() && ambiguous.status == InfrastructureRouting.Status.AMBIGUOUS, "infrastructure outcome cannot fork");
-        InfrastructureRouting.Decision expired = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+        InfrastructureRouting.Decision expired = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
             "P1_Place", "processToken", deadline+1, deadline, places, operations, guards);
         check(!expired.routes() && expired.status == InfrastructureRouting.Status.EXPIRED && expired.memory.attemptCount() == 0,
             "expired token is never redirected");
-        InfrastructureRouting.Decision boundary = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+        InfrastructureRouting.Decision boundary = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
             "P1_Place", "processToken", deadline, deadline, places, operations, guards);
         check(boundary.routes(), "same lifetime boundary as Scheduler");
-        InfrastructureRouting.Decision self = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
-            "P1_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), Map.of(0,"BUFFER_FULL"));
+        InfrastructureRouting.Decision self = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), List.of(0));
         check(!self.routes() && self.status == InfrastructureRouting.Status.EXHAUSTED, "self loop refused");
-        InfrastructureRouting.Decision special = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.INVOCATION_FAILED,
-            "P1_Place", "processToken", now, deadline, List.of("TERMINATE"), List.of("TERMINATE"), Map.of(0,"INVOCATION_FAILED"));
+        InfrastructureRouting.Decision special = InfrastructureRouting.authorize(RoutingMemory.empty(), InfrastructureOutcome.INVOCATION_FAILED,
+            "P1_Place", "processToken", now, deadline, List.of("TERMINATE"), List.of("TERMINATE"), List.of(0));
         check(!special.routes() && special.status == InfrastructureRouting.Status.UNSUPPORTED_DESTINATION, "initial alternate-service scope only");
-        InfrastructureRouting.Decision repeated = InfrastructureRouting.select(first.memory, InfrastructureOutcome.BUFFER_FULL,
+        InfrastructureRouting.Decision repeated = InfrastructureRouting.authorize(first.memory, InfrastructureOutcome.BUFFER_FULL,
             "P1_Place", "processToken", now, deadline, places, operations, guards);
         check(!repeated.routes() && repeated.status == InfrastructureRouting.Status.EXHAUSTED, "repeated source fails closed");
     }
@@ -234,9 +234,9 @@ public final class HostRuntimeCheck {
                 } catch (Exception invalid) {
                     throw new AssertionError("refused packet must remain readable", invalid);
                 }
-                InfrastructureRouting.Decision decision = InfrastructureRouting.select(RoutingMemory.read(header), refusal.outcome,
+                InfrastructureRouting.Decision decision = InfrastructureRouting.authorize(RoutingMemory.read(header), refusal.outcome,
                     "P4_Place", "processToken", refusal.refusedAt, refusal.notAfter,
-                    List.of("P5_Place"), List.of("processToken"), Map.of(0, "BUFFER_FULL"));
+                    List.of("P5_Place"), List.of("processToken"), List.of(0));
                 return decision.routes() ? EventReactor.BufferDisposition.forwarded() : EventReactor.BufferDisposition.dropped(decision.status.name());
             });
             String fifth = managed(packet(1140500, "{\"customer\":\"fifth\"}", false), "overflow-origin");
@@ -257,7 +257,7 @@ public final class HostRuntimeCheck {
             check(executing.contains("<sequenceId>1140000</sequenceId>"), "original executing packet unchanged");
 
             reactor.setBufferFullHandler(r -> {
-                InfrastructureRouting.Decision d = InfrastructureRouting.select(RoutingMemory.empty(), r.outcome,
+                InfrastructureRouting.Decision d = InfrastructureRouting.authorize(RoutingMemory.empty(), r.outcome,
                     "P4_Place", "processToken", r.refusedAt, r.notAfter,
                     List.of("P5_Place"), List.of("processToken"), Map.of(0, "*OTHERWISE*"));
                 return d.routes() ? EventReactor.BufferDisposition.forwarded() : EventReactor.BufferDisposition.dropped(d.status.name());
@@ -309,8 +309,8 @@ public final class HostRuntimeCheck {
                 + atom("NodeType","GatewayNode")
                 + atom("serviceName","P4_Place","processToken","processToken","token","token","127.0.0.1","4004")
                 + atom("canonicalBinding","processToken","token","token");
-            String normal = atom("publishes","P6_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4006","true");
-            String overflow = atom("publishes","P5_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4005","BUFFER_FULL");
+            String normal = atom("publishes","P6_Place","GATEWAY_NODE","processToken","127.0.0.1","ip0","4006","true");
+            String overflow = atom("publishes","P5_Place","GATEWAY_NODE","processToken","127.0.0.1","ip0","4005","BUFFER_FULL");
             Files.writeString(file, facts + normal + overflow + "</Rulebase></Assert>");
             String packet = managed(packet(1150000, "{\"customer\":\"unchanged\"}", false), "rule-check")
                 .replace("<ruleBaseVersion>0</ruleBaseVersion>", "<ruleBaseVersion>v001</ruleBaseVersion>")
@@ -331,7 +331,7 @@ public final class HostRuntimeCheck {
             Files.writeString(file, facts + normal + "</Rulebase></Assert>");
             check(!context.routeBufferRefusal(refusal).forwarded && packets.size() == 1, "no explicit rule, no further publication");
             // A different guard destination is determined solely by the revised rule base.
-            Files.writeString(file, facts + normal + atom("publishes","P7_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4007","BUFFER_FULL") + "</Rulebase></Assert>");
+            Files.writeString(file, facts + normal + atom("publishes","P7_Place","GATEWAY_NODE","processToken","127.0.0.1","ip0","4007","BUFFER_FULL") + "</Rulebase></Assert>");
             check(context.routeBufferRefusal(refusal).forwarded && destinations.get(1).startsWith("P7_Place."), "changed propagated rule changes destination");
             // A visited destination cannot be taken even if the rule names it.
             TreeMap<String,String> remembered = XPH.findMultipleXMLItems(packet, "//header/*");

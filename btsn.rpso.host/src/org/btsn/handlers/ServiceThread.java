@@ -177,6 +177,10 @@ class ServiceThread implements Runnable {
 	// does not own a reactor, and never executes a Place or participates in a join.
 	private final Object refusalRoutingLock = new Object();
 	private ServiceThread refusalRoutingContext;
+	private InfrastructureOutcome emulatedReturn;
+	private long emulatedDeadline;
+	private EventReactor.BufferDisposition emulatedDisposition;
+	private String emulatedFailurePrefix;
 
 	protected XPathHelperCommon xph = new XPathHelperCommon();
 	private jsonLibrary jsonAttributes;
@@ -349,6 +353,7 @@ class ServiceThread implements Runnable {
 		this.myOperationName = operation;
 		this.eventPublisher = publisher;
 		this.petriNetHelper = instrumentation;
+		this.nodeTypeProcessor = new TransitionHandler(this);
 	}
 
 	private EventReactor.BufferDisposition handleBufferRefusal(EventReactor.BufferRefusal refusal) {
@@ -405,30 +410,47 @@ class ServiceThread implements Runnable {
 					|| !("GatewayNode".equals(nodeType) || "XorNode".equals(nodeType)))
 				return EventReactor.BufferDisposition.dropped(full);
 			getNextService();
-			TreeMap<Integer,String> explicit = new TreeMap<>();
-			for (Map.Entry<Integer,String> guard : decisionValueCollection.entrySet())
-				if ("DECISION_EQUAL_TO".equals(nextServiceMap.get(guard.getKey())))
-					explicit.put(guard.getKey(), guard.getValue());
-			InfrastructureRouting.Decision decision = InfrastructureRouting.select(RoutingMemory.read(headerMap), refusal.outcome,
-					serviceName, operationName, System.currentTimeMillis(), notAfter,
-					nextServiceCollection, nextOperationCollection, explicit);
-			if (decision.status == InfrastructureRouting.Status.EXPIRED) return EventReactor.BufferDisposition.dropped(EXPIRED_REASON);
-			if (!decision.routes()) return EventReactor.BufferDisposition.dropped(full + "; " + decision.status.name());
-			int index = decision.index;
-			String next = nextServiceCollection.get(index), nextOp = nextOperationCollection.get(index);
-			decision.memory.writeTo(headerMap);
-			// Do not call setAttributeValidity: no service executed and the original
-			// business argument must remain intact. The normal binding maps its name.
-			long sentAt = System.currentTimeMillis();
-			if (!publishNextOperation(attrMap.get("attributeValue"), index, false, 0, notAfter))
-				return EventReactor.BufferDisposition.dropped(System.currentTimeMillis() > notAfter ? EXPIRED_REASON : full + "; publication failed");
-			if (petriNetHelper != null) petriNetHelper.recordInfrastructureRerouted(phaseSequenceID, serviceName,
-					next, nextOp, nodeType, refusal.outcome, sentAt);
-			return EventReactor.BufferDisposition.forwarded();
+			emulatedReturn = refusal.outcome;
+			emulatedDeadline = notAfter;
+			emulatedFailurePrefix = full;
+			emulatedDisposition = EventReactor.BufferDisposition.dropped(full + "; NO_EXPLICIT_GUARD");
+			// The normal gateway/XOR receives a normal ServiceResult at its ordinary
+			// invocation boundary. No second rule interpreter or destination selector.
+			if ("GatewayNode".equals(nodeType))
+				nodeTypeProcessor.processGatewayType(serviceName, operationName, new ArrayList<>());
+			else
+				nodeTypeProcessor.processXorType(serviceName, operationName, new ArrayList<>());
+			return emulatedDisposition;
 		} catch (Exception failure) {
 			logger.warn("Could not route refused admission", failure);
 			return EventReactor.BufferDisposition.dropped(full + "; invalid routing context");
+		} finally {
+			emulatedReturn = null;
+			emulatedDeadline = 0;
+			emulatedDisposition = null;
+			emulatedFailurePrefix = null;
 		}
+	}
+
+	boolean isEmulatedReturn() { return emulatedReturn != null; }
+
+	/** Lifecycle/ownership checks AFTER the normal T_out has evaluated its rules.
+	 * No guard evaluation here: a refused token remains one unexecuted customer.
+	 * The initial scope is a single alternate service, not a fork or a signal.
+	 */
+	boolean allowSelectedRoutes(List<Integer> selected) {
+		if (!isEmulatedReturn()) return true;
+		InfrastructureRouting.Decision decision = InfrastructureRouting.authorize(
+				RoutingMemory.read(headerMap), emulatedReturn, serviceName, operationName,
+				System.currentTimeMillis(), emulatedDeadline, nextServiceCollection, nextOperationCollection, selected);
+		if (!decision.routes()) {
+			emulatedDisposition = EventReactor.BufferDisposition.dropped(
+					decision.status == InfrastructureRouting.Status.EXPIRED ? EXPIRED_REASON
+					: emulatedFailurePrefix + "; " + decision.status.name());
+			return false;
+		}
+		decision.memory.writeTo(headerMap);
+		return true;
 	}
 
 	/**
@@ -1507,6 +1529,9 @@ class ServiceThread implements Runnable {
 
 
 	void setAttributeValidity(String returnAttrName, String returnAttrValue) {
+		// The synthetic result is only a guard value. The original business
+		// input is the data to transport; it was not processed by a Place.
+		if (isEmulatedReturn()) return;
 		if (returnAttrName != null) {
 			attrMap.put("attributeName", returnAttrName);
 			attrMap.put("attributeValue", returnAttrValue);
@@ -2374,6 +2399,8 @@ class ServiceThread implements Runnable {
 
 	ServiceHelper.ServiceResult callServiceWithCanonicalBinding(String service, String operation,
 			ArrayList<?> sargs, String returnAttrName) {
+		// Emulate a Place return at the invocation boundary, not at routing.
+		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
 		String currentAttribute = attrMap.get("attributeName");
 
 		if (hasCanonicalBinding(service, operation, currentAttribute)) {
@@ -2908,7 +2935,17 @@ class ServiceThread implements Runnable {
 	 * @param branchNumber The fork branch number (1, 2, ...) or 0 for non-fork routing
 	 */
 	void callNextOperation(String val, int solutionIndex, boolean expired, int branchNumber) {
-		publishNextOperation(val, solutionIndex, expired, branchNumber, 0L);
+		long sentAt = System.currentTimeMillis();
+		boolean published = publishNextOperation(val, solutionIndex, expired, branchNumber, emulatedDeadline);
+		if (isEmulatedReturn()) {
+			emulatedDisposition = published ? EventReactor.BufferDisposition.forwarded()
+					: EventReactor.BufferDisposition.dropped(System.currentTimeMillis() > emulatedDeadline
+							? EXPIRED_REASON : emulatedFailurePrefix + "; publication failed");
+			if (published && petriNetHelper != null)
+				petriNetHelper.recordInfrastructureRerouted(phaseSequenceID, serviceName,
+						nextServiceCollection.get(solutionIndex), nextOperationCollection.get(solutionIndex),
+						nodeType, emulatedReturn, sentAt);
+		}
 	}
 
 	/** Common publication path. A positive deadline is supplied by infrastructure
@@ -3594,6 +3631,8 @@ class ServiceThread implements Runnable {
 	 */
 	void instrumentTokenExit(int tokenId, String fromPlace, String toService, 
 	                         String toOperation, String nodeType, String arcValue) {
+		// A bypass is recorded at successful publication, not as a Place EXIT.
+		if (isEmulatedReturn()) return;
 		if ("SIGNAL".equals(toService)) {
 			// A Signal node ends the token in this process, as a Terminate node does; the launch follows.
 			lastSignalArc = arcValue;

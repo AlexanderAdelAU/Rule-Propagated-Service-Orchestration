@@ -85,7 +85,12 @@ for host in hosts:
     queue = [int(v) for v in re.findall(r"costKeyTokenMap size after: (\d+)",log)]
     maximum = max(queue,default=0)
     print(host,"max queue",maximum,"calls",starts,"refusals",refusals[host])
-    require(maximum==(0 if mode=="no-rule" and host==other else 3),f"{host}: wrong saturation {maximum}")
+    # The host log includes administrative/collection tokens (floor 1).
+    # Business events above establish that the unused barber did no work.
+    if mode=="no-rule" and host==other:
+        require(maximum<=1 and refusals[host]==0,f"{host}: unexpected queue occupancy {maximum}")
+    else:
+        require(maximum==3,f"{host}: wrong saturation {maximum}")
 if mode=="no-rule":
     require(not routes and executions[other]==0, "missing rule nevertheless used alternate")
 else:

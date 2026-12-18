@@ -32,28 +32,21 @@ final class InfrastructureRouting {
         return new Decision(status, -1, memory);
     }
 
-    private static String unquote(String guard) {
-        if (guard == null) return "";
-        if (guard.length() >= 2 && guard.charAt(0) == '"' && guard.charAt(guard.length()-1) == '"')
-            return guard.substring(1,guard.length()-1);
-        return guard;
-    }
-
-    static Decision select(RoutingMemory memory, InfrastructureOutcome outcome, String source, String operation,
-                           long now, long notAfter, List<String> places, List<String> operations, Map<Integer,String> guards) {
+    /** Validate a route already selected by the standard T_out. No guard
+     * interpretation or destination search belongs in this class.
+     */
+    static Decision authorize(RoutingMemory memory, InfrastructureOutcome outcome, String source, String operation,
+                           long now, long notAfter, List<String> places, List<String> operations, List<Integer> selected) {
         Objects.requireNonNull(memory);
         Objects.requireNonNull(outcome);
         if (places.size() != operations.size()) throw new IllegalArgumentException("Mismatched T_out route collections");
         if (now > notAfter) return stop(Status.EXPIRED, memory);
         if (!memory.canAttempt(source, operation)) return stop(Status.EXHAUSTED, memory);
         RoutingMemory attempted = memory.recordFailure(source, operation, outcome);
-        int match = -1;
-        for (int i = 0; i < places.size(); i++) {
-            if (!outcome.name().equals(unquote(guards.get(i)))) continue;
-            if (match != -1) return stop(Status.AMBIGUOUS, attempted);
-            match = i;
-        }
-        if (match == -1) return stop(Status.NO_EXPLICIT_GUARD, attempted);
+        if (selected.isEmpty()) return stop(Status.NO_EXPLICIT_GUARD, attempted);
+        if (selected.size() != 1) return stop(Status.AMBIGUOUS, attempted);
+        int match = selected.get(0);
+        if (match < 0 || match >= places.size()) throw new IllegalArgumentException("Invalid selected route");
         String destination = places.get(match), targetOperation = operations.get(match);
         if (destination == null || targetOperation == null || "null".equals(destination) || "null".equals(targetOperation)
                 || "TERMINATE".equals(destination) || "SIGNAL".equals(destination))
