@@ -511,11 +511,9 @@ public class AnimationControlPanel extends JPanel {
         timeLabel.setText(String.format("Time: %d.%03ds", 
             relativeTime / 1000, relativeTime % 1000));
         
-        // Get token animation states at this time
-        Map<String, TokenAnimState> states = animator.getTokenStatesAt(currentTime);
-        
-        // Get buffer states at T_in transitions
-        Map<String, List<BufferedToken>> bufferStates = animator.getBufferStatesAt(currentTime);
+        // One snapshot supplies tokens, queues AND accumulated terminal failures to every displayed frame.
+        AnimationSnapshot snapshot = animator.getAnimationSnapshotAt(currentTime);
+        Map<String, TokenAnimState> states = snapshot.tokenStates;
         
         // Build color map from states
         Map<String, Color> colors = new HashMap<>();
@@ -523,8 +521,7 @@ public class AnimationControlPanel extends JPanel {
             colors.put(entry.getKey(), animator.getVersionColor(entry.getValue().version));
         }
         
-        // Push to canvas for drawing - use the combined method
-        canvas.setAnimationState(states, colors, bufferStates);
+        canvas.setAnimationSnapshot(snapshot, colors);
         
         // Notify listeners
         Map<String, String> positions = new HashMap<>();

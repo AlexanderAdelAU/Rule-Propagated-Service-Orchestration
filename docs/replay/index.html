@@ -911,11 +911,12 @@ function render() {
     if (!cur || s.s > cur.s) state.set(s.tok, s);
   }
   tokenLayer.textContent = "";
-  const buffers = {}, moving = [], expired = [], ended = {};
+  const buffers = {}, moving = [], expired = [], ended = {}, refused = {};
   for (const s of state.values()) {
     if (s.phase === PH.BUFFERED) (buffers[s.tIn] = buffers[s.tIn] || []).push(s);
     else if (s.phase === PH.AT_TERM) { const c = (ended[s.term] = ended[s.term] || {}); c[s.ver] = (c[s.ver] || 0) + 1; }
-    else if (s.phase === PH.EXPIRED) expired.push(s);
+    else if (s.phase === PH.REFUSED) (refused[s.tIn] = refused[s.tIn] || []).push(s);
+    else if (s.phase === PH.EXPIRED) { if (s.was !== PH.REFUSED) expired.push(s); }
     else { const p = positionOf(T, s, s.phase, progressOf(s, now)); if (p) moving.push({ ...p, s }); }
   }
   // A place is tinted for the whole of each recorded visit: a philosopher eating.
@@ -960,13 +961,21 @@ function render() {
     el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
     text(tokenLayer, x, y + 20, count + " discarded", {size:11,bold:true,anchor:"middle",fill:"#a33b35"});
   }
+  // Admission refusals are transient, grouped outside the queue bar. Terminal discards are
+  // drawn only by the persistent marker at the recorded failure location above.
+  for (const [tIn, list] of Object.entries(refused)) {
+    const e = T.byId.get(tIn), c = T.center(tIn);
+    if (!e || !c) continue;
+    const x = c.x - e.width / 2 - 24, y = c.y - 12;
+    el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:"#d97706","stroke-width":1.8}, tokenLayer);
+    el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#d97706","stroke-width":1.8}, tokenLayer);
+    text(tokenLayer, x, y + 20, String(list.length), {size:11,bold:true,anchor:"middle",fill:"#d97706"});
+    if (list.some(picked)) ring(x, y, 11);
+  }
   const spread = spreadOverlapping(moving);
   spread.forEach((p, i) => {
     const s = moving[i].s;
-    if (s.phase === PH.REFUSED) {
-      el("circle", {cx:p.x,cy:p.y,r:7,fill:"none",stroke:"#d97706","stroke-width":2}, tokenLayer);
-      el("path", {d:`M ${p.x-4} ${p.y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#d97706","stroke-width":1.5}, tokenLayer);
-    } else drawDot(p.x, p.y, 12, VERSION_COLORS[s.ver] || "#888", 0.16);
+    drawDot(p.x, p.y, 12, VERSION_COLORS[s.ver] || "#888", 0.16);
     if (picked(s)) ring(p.x, p.y, 11);
   });
   // A fork whose lifetime ran out: a grey ring that fades where it went out.

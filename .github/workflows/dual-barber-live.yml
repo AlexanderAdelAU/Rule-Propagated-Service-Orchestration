@@ -49,7 +49,7 @@ jobs:
           mkdir -p ci-dualbarber/editor-classes
           ant -f btsn.workflowEditor/build.xml compile
           cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
-          javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java
+          javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java btsn.workflowEditor/tests/com/editor/DiscardedReplayControlsCheck.java
           xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" published | tee ci-dualbarber/editor.log
       - name: Run two independent barber hosts with bounded queues
         shell: bash
@@ -108,6 +108,10 @@ jobs:
           ant -noinput -f "$launcher" analyse 2>&1 | tee ci-dualbarber/analysis.log
           java -cp btsn.common/lib/derby.jar btsn.services/tests/dualbarber/ExportBarberEvents.java btsn.common.Monitor/ServiceAnalysisDataBase ci-dualbarber/events.tsv
           python3 btsn.services/tests/dualbarber/verify.py ci-dualbarber "$verify_mode" | tee ci-dualbarber/verification.log
+          if [[ "${{ matrix.mode }}" == published ]]; then
+            cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+            xvfb-run -a timeout 90s java -cp "ci-dualbarber/editor-classes:$cp" com.editor.DiscardedReplayControlsCheck "$PWD" "$PWD/ci-dualbarber/analysis.log"
+          fi
       - name: Upload live run evidence
         if: always()
         uses: actions/upload-artifact@v7

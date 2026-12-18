@@ -3119,34 +3119,10 @@ public class TokenAnimator {
     }
 
     public AnimationSnapshot getAnimationSnapshotAt(long time) {
-        Map<String, TokenAnimState> tokenStates = getTokenStatesAt(time);
-        Map<String, List<BufferedToken>> bufferStates = new HashMap<>();
-        
-        // Initialize buffers
-        for (String tInId : tInIds) {
-            bufferStates.put(tInId, new ArrayList<>());
-        }
-        
-        // Add buffered tokens
-        for (TokenAnimState state : tokenStates.values()) {
-            if (state.phase == Phase.BUFFERED_AT_TIN && state.tInId != null) {
-                List<BufferedToken> buffer = bufferStates.get(state.tInId);
-                if (buffer == null) {
-                    buffer = new ArrayList<>();
-                    bufferStates.put(state.tInId, buffer);
-                }
-                buffer.add(new BufferedToken(state.tokenId, state.version, state.phaseStartTime));
-            }
-        }
-        
-        // Sort buffers by arrival time
-        for (List<BufferedToken> buffer : bufferStates.values()) {
-            buffer.sort(Comparator.comparingLong(t -> t.arrivalTime));
-        }
-        
-        return new AnimationSnapshot(tokenStates, bufferStates, getDiscardedCountsAt(time));
+        // Preserve the same queue extraction the desktop playback controls previously used.
+        return new AnimationSnapshot(getTokenStatesAt(time), getBufferStatesAt(time), getDiscardedCountsAt(time));
     }
-    
+
     // ==================== Utility Methods ====================
     
     private String getVersionFromTokenId(String tokenId) {

@@ -228,6 +228,11 @@
             <classpath><pathelement location="${build.dir}/contract-tests"/><pathelement location="${build.dir}"/><path refid="compile.classpath"/></classpath>
             <arg file=".."/>
         </java>
+        <!-- Drive the real desktop playback controls, not just the animator's internal state. -->
+        <java classname="com.editor.DiscardedReplayControlsCheck" fork="true" failonerror="true">
+            <classpath><pathelement location="${build.dir}/contract-tests"/><pathelement location="${build.dir}"/><path refid="compile.classpath"/></classpath>
+            <arg file=".."/>
+        </java>
         <!-- The web replay page (docs/replay) shows every example's run as the editor does: Node runs the page's code. -->
         <java classname="com.editor.ReplayPageStates" fork="true" failonerror="true">
             <classpath><pathelement location="${build.dir}/contract-tests"/><pathelement location="${build.dir}"/><path refid="compile.classpath"/></classpath>

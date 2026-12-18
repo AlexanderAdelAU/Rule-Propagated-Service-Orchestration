@@ -2000,15 +2000,16 @@ public class Canvas extends JPanel {
         // Draw accumulated terminated tokens at Terminate nodes
         drawTerminatedTokens(g2);
         drawDiscardedTokens(g2);
+        drawRefusedTokens(g2);
         
         // Keep moving and in-place tokens individual. Completed tokens are rendered once per version at
         // their destination with a count, rather than spread into an ever-growing row of circles.
         List<Point> positions = new ArrayList<>();
         List<Color> colors = new ArrayList<>();
-        List<TokenAnimState> movingStates = new ArrayList<>();
         for (TokenAnimState state : animatedTokenStates.values()) {
             // Skip tokens that aren't visible yet or are buffered
-            if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN) {
+            if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN
+                    || state.phase == Phase.REFUSED_AT_TIN || state.phase == Phase.REFUSAL_FAILED) {
                 continue;
             }
             
@@ -2023,30 +2024,42 @@ public class Canvas extends JPanel {
             if (pos != null) {
                 positions.add(pos);
                 colors.add(tokenColors.getOrDefault(state.tokenId, getVersionColor(state.version)));
-                movingStates.add(state);
             }
         }
         List<Point> spread = spreadOverlapping(positions);
         for (int i = 0; i < spread.size(); i++) {
             Point p = spread.get(i);
-            TokenAnimState state = movingStates.get(i);
-            if (state.phase == Phase.REFUSED_AT_TIN || state.phase == Phase.REFUSAL_FAILED) {
-                Graphics2D marker = (Graphics2D) g2.create();
-                try {
-                    marker.setStroke(new BasicStroke(1.5f));
-                    if (state.phase == Phase.REFUSED_AT_TIN) {
-                        marker.setColor(new Color(0xd97706));
-                        marker.drawOval(p.x - 7, p.y - 7, 14, 14);
-                        marker.drawLine(p.x - 4, p.y - 4, p.x + 4, p.y + 4);
-                        marker.drawLine(p.x - 4, p.y + 4, p.x + 4, p.y - 4);
-                    } else {
-                        int r = 6 + (int) Math.round(6 * state.progress);
-                        marker.setColor(new Color(127, 140, 141, (int) Math.round(255 * (1 - state.progress))));
-                        marker.drawOval(p.x - r, p.y - r, 2 * r, 2 * r);
-                    }
-                } finally { marker.dispose(); }
-            } else drawToken(g2, p.x, p.y, colors.get(i));
+            drawToken(g2, p.x, p.y, colors.get(i));
         }
+    }
+
+    // Temporary admission refusals are not discarded tokens. One amber marker per T_in, outside
+    // the queue bar; a terminal FAILED is represented only by the persistent marker at its recorded location.
+    static Map<String, Integer> refusedCounts(Map<String, TokenAnimState> states) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (TokenAnimState state : states.values())
+            if (state.phase == Phase.REFUSED_AT_TIN && state.tInId != null) counts.merge(state.tInId, 1, Integer::sum);
+        return counts;
+    }
+
+    private void drawRefusedTokens(Graphics2D g2) {
+        Graphics2D marker = (Graphics2D) g2.create();
+        try {
+            marker.setColor(new Color(0xd97706));
+            marker.setStroke(new BasicStroke(1.8f));
+            marker.setFont(new Font("SansSerif", Font.BOLD, 11));
+            for (Map.Entry<String, Integer> entry : refusedCounts(animatedTokenStates).entrySet()) {
+                ProcessElement element = findElementByIdOrLabel(entry.getKey());
+                if (element == null) continue;
+                Point c = getElementCenter(element);
+                int x = c.x - element.getWidth() / 2 - 24, y = c.y - 12;
+                marker.drawOval(x - 7, y - 7, 14, 14);
+                marker.drawLine(x - 4, y - 4, x + 4, y + 4);
+                marker.drawLine(x - 4, y + 4, x + 4, y - 4);
+                String label = String.valueOf(entry.getValue());
+                marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
+            }
+        } finally { marker.dispose(); }
     }
 
     /** Tokens within a few pixels of each other are spread 12 px apart, centred on where they were. */
@@ -2746,6 +2759,10 @@ public class Canvas extends JPanel {
      * Set animation state from an AnimationSnapshot (single source of truth).
      * This is the preferred method - use animator.getAnimationSnapshotAt(time) to get the snapshot.
      */
+    Map<String, Integer> displayedDiscardedCounts() {
+        return new java.util.TreeMap<>(discardedCounts);
+    }
+
     public void setAnimationSnapshot(AnimationSnapshot snapshot, Map<String, Color> colors) {
         if (snapshot == null) {
             clearAnimatedTokens();
