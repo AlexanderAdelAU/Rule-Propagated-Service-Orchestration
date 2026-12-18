@@ -259,7 +259,7 @@ public final class HostRuntimeCheck {
             reactor.setBufferFullHandler(r -> {
                 InfrastructureRouting.Decision d = InfrastructureRouting.authorize(RoutingMemory.empty(), r.outcome,
                     "P4_Place", "processToken", r.refusedAt, r.notAfter,
-                    List.of("P5_Place"), List.of("processToken"), Map.of(0, "*OTHERWISE*"));
+                    List.of("P5_Place"), List.of("processToken"), List.of());
                 return d.routes() ? EventReactor.BufferDisposition.forwarded() : EventReactor.BufferDisposition.dropped(d.status.name());
             });
             reactor.putScheduledToken(packet(1140700, "{}", false));
