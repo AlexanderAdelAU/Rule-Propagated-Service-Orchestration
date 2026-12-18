@@ -55,10 +55,11 @@
   ul.points li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   ul.points b { display: block; margin-bottom: 2px; }
   .stats { font: 14px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); }
-  table.compare { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0 0; }
+  table.compare { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0 32px; }
   table.compare th, table.compare td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   table.compare thead th { font-weight: 600; }
   table.compare tbody th { font-weight: 600; width: 18%; }
+  table.compare .eg { font-weight: 400; font-size: 13px; color: var(--muted); }
   dl { margin: 0; }
   dt { font-weight: 600; margin-top: 14px; }
   dd { margin: 4px 0 0; color: var(--muted); max-width: 72ch; }
@@ -81,6 +82,18 @@
     <a href="docs/replay/examples.html">Browse recorded runs</a>
     <a href="https://doi.org/10.5281/zenodo.24463351">Cite (DOI 10.5281/zenodo.24463351)</a>
   </nav>
+
+  <h2>How RPSO compares</h2>
+  <table class="compare">
+    <thead><tr><th></th><th>Central orchestration<br><span class="eg">Temporal, Camunda, AWS Step Functions</span></th><th>Event-driven choreography<br><span class="eg">services over Kafka or EventBridge</span></th><th>RPSO</th></tr></thead>
+    <tbody>
+      <tr><th>Where the control logic lives</th><td>In the engine, which directs each step</td><td>Spread through the services, each reacting to events</td><td>In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. <b>Tokens carry data and a version label, never rules.</b></td></tr>
+      <tr><th>Network path</th><td>Service ↔ engine ↔ service</td><td>Service → event broker → service</td><td>Host → host directly, with no engine or broker in the path</td></tr>
+      <tr><th>Where you see the workflow</th><td>The engine's state</td><td>Pieced together from events</td><td>The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model.</td></tr>
+      <tr><th>What services know</th><td>They are called by the engine</td><td>The events they publish and consume</td><td>Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call.</td></tr>
+      <tr><th>New versions</th><td>Handled by the engine</td><td>Handled service by service</td><td>Several versions' rules sit side by side on each host, and a token's version selects which apply. A new version's rules are installed and confirmed by every host before its first token is sent, so tokens already running finish on their own version.</td></tr>
+    </tbody>
+  </table>
 
   <figure>
     <picture>
@@ -110,18 +123,6 @@
      <a href="docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/healthcare/Workflow/Emergency_Department_With_Federated_Radiology.json&amp;run=../../btsn.common/AnalysisFolder/Healthcare/Emergency_Department_With_Federated_Radiology.txt">An emergency department on six hosts</a> ·
      <a href="docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/healthcare/Workflow/Stroke_Code_With_Emergency_Department.json&amp;run=../../btsn.common/AnalysisFolder/Healthcare/Stroke_Code_With_Emergency_Department.txt">A stroke code across four organisations</a></p>
   <p>Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process, as the two larger runs above show.</p>
-
-  <h2>Orchestration, choreography and RPSO</h2>
-  <table class="compare">
-    <thead><tr><th></th><th>Central orchestration</th><th>Event-driven choreography</th><th>RPSO</th></tr></thead>
-    <tbody>
-      <tr><th>Where the control logic lives</th><td>In the engine, which directs each step</td><td>Spread through the services, each reacting to events</td><td>In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. <b>Tokens carry data and a version label, never rules.</b></td></tr>
-      <tr><th>Network path</th><td>Service ↔ engine ↔ service</td><td>Service → event broker → service</td><td>Host → host directly, with no engine or broker in the path</td></tr>
-      <tr><th>Where you see the workflow</th><td>The engine's state</td><td>Pieced together from events</td><td>The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model.</td></tr>
-      <tr><th>What services know</th><td>They are called by the engine</td><td>The events they publish and consume</td><td>Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call.</td></tr>
-      <tr><th>New versions</th><td>Handled by the engine</td><td>Handled service by service</td><td>Several versions' rules sit side by side on each host, and a token's version selects which apply. A new version's rules are installed and confirmed by every host before its first token is sent, so tokens already running finish on their own version.</td></tr>
-    </tbody>
-  </table>
 
   <h2>Questions people ask</h2>
   <dl>
