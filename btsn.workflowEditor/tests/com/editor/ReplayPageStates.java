@@ -42,6 +42,24 @@ public final class ReplayPageStates {
                             sb.append(k).append('\t').append(t.tokenId).append('\t').append(where(canvas, t)).append('\n');
                     }
                     Files.writeString(out.resolve(run[0] + ".tsv"), sb.toString());
+                    StringBuilder outcomes = new StringBuilder();
+                    // Exact recorded-time counts, including the beginning and end. Separate from the
+                    // existing positional agreement test, which tolerates millisecond rounding.
+                    for (int k = 0; k <= 50; k++) {
+                        long real = first + (last - first) * k / 50;
+                        for (Map.Entry<String, Integer> count : animator.discardedCountsAtRecordedTime(real).entrySet())
+                            outcomes.append(k).append('\t').append(label(canvas, count.getKey())).append('\t')
+                                .append(count.getValue()).append('\n');
+                    }
+                    Files.writeString(out.resolve(run[0] + ".discarded.tsv"), outcomes.toString());
+                    if (run[0].equals("dual_sleeping_barber")) {
+                        Map<String, Integer> finalCounts = animator.getAnimationSnapshotAt(animator.getEndTime()).discardedCounts;
+                        if (finalCounts.values().stream().mapToInt(Integer::intValue).sum() != 13
+                                || !new TreeSet<>(finalCounts.values()).equals(new TreeSet<>(Arrays.asList(6, 7))))
+                            throw new AssertionError("Dual Barber: expected 13 discards (6/7), got " + finalCounts);
+                        if (!animator.getAnimationSnapshotAt(animator.getStartTime()).discardedCounts.isEmpty())
+                            throw new AssertionError("Discarded counts persisted after rewinding");
+                    }
                 }
             } catch (Throwable t) { failure[0] = t; }
         });

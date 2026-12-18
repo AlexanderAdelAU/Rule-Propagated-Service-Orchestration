@@ -338,8 +338,25 @@ function buildTimeline(events, T) {
   end += TRAVEL_TO_TOUT + FALLBACK_TO_NEXT + 500;
   if (cutoff) end = Math.min(end, shownAt(cutoff) + 500);
   const start = first - (TIME_AT_EVENT_GEN + FALLBACK_EG_TO_TIN + 500);
-  return { segs, start, end, shownAt, realAt, cutoff, events };
+  const seenFailures = new Set(), discards = [];
+  for (const e of events) {
+    if (e.type !== "FAILED" || seenFailures.has(e.token)) continue;
+    seenFailures.add(e.token);
+    const location = T.byId.has(e.transition) ? e.transition : e.place || "";
+    discards.push({ t: e.t, token: e.token, location });
+  }
+  return { segs, start, end, shownAt, realAt, cutoff, events, discards };
 }
+// Persistent terminal outcomes are not active tokens, queue entries, or new model elements.
+function discardedCountsAtRecordedTime(R, real) {
+  const counts = new Map();
+  for (const e of R.discards) {
+    if (e.t > real) break;
+    counts.set(e.location, (counts.get(e.location) || 0) + 1);
+  }
+  return counts;
+}
+function discardedCountsAt(R, shown) { return discardedCountsAtRecordedTime(R, R.realAt(shown)); }
 function progressOf(s, t) { return s.e <= s.s ? 1 : Math.max(0, Math.min(1, (t - s.s) / (s.e - s.s))); }
 
 // ---------------- Each workflow's recorded timing, for the timeline under the replay ----------------

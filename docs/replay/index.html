@@ -696,7 +696,7 @@ CROSS-VERSION PRIORITY ANALYSIS
  INFO [main] (?:?) - Generated priority analysis report
 
 </script>
-<script src="replay.js?v=9ff6b514"></script>
+<script src="replay.js?v=0a656baf"></script>
 <script>
 "use strict";
 // ---------------- Player ----------------
@@ -737,7 +737,7 @@ function load(modelJson, runText, nodes, names) {
   // Meals: each visit of a token to a place.
   R.visits = events.filter(e => e.type === "ENTER" || e.type === "JOIN_SURVIVOR").map(e => ({ place: e.place, at: R.shownAt(e.t) }));
   // Tokens that failed at a place (a service that failed or timed out, or a lifetime that ran out), when they failed.
-  R.failures = R.events.filter(e => e.type === "FAILED").map(e => R.shownAt(e.t));
+  R.failures = R.discards.map(e => R.shownAt(e.t));
   R.refusals = R.events.filter(e => e.type === "BUFFER_FULL").map(e => R.shownAt(e.t));
   R.reroutes = R.events.filter(e => e.type === "REROUTED").map(e => R.shownAt(e.t));
   // Each visit as recorded: from its ENTER until the place's service returns (the first FORK or EXIT at
@@ -950,6 +950,16 @@ function render() {
       text(tokenLayer, x, y + 20, String(ended[term][v]), { size: 11, bold: true, anchor: "middle", fill: "#2d2d2d" });
     });
   }
+  // Persistent terminal failures: one crossed marker and count at the recorded failure location.
+  const discarded = discardedCountsAt(R, now);
+  for (const [location, count] of discarded) {
+    const e = T.byId.get(location), c = T.center(location);
+    if (!e || !c) continue; // still included in the total below if no diagram element maps to this record
+    const x = c.x + (ended[location] ? 85 : 0), y = c.y + e.height / 2 + 18;
+    el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
+    el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
+    text(tokenLayer, x, y + 20, count + " discarded", {size:11,bold:true,anchor:"middle",fill:"#a33b35"});
+  }
   const spread = spreadOverlapping(moving);
   spread.forEach((p, i) => {
     const s = moving[i].s;
@@ -985,8 +995,8 @@ function render() {
   // Failed so far, in a run where tokens failed.
   if (R.failures.length) {
     const s = document.createElement("span"), b = document.createElement("b");
-    s.className = "failed"; b.textContent = R.failures.filter(t => t <= now).length;
-    s.append("Failed so far: ", b);
+    s.className = "failed"; b.textContent = [...discarded.values()].reduce((a,b) => a+b,0);
+    s.append("Discarded so far: ", b);
     ui.meals.appendChild(s);
   }
 }

@@ -114,6 +114,7 @@ public class Canvas extends JPanel {
     
     // Accumulated terminated tokens: Terminate node label -> list of token states
     private Map<String, List<TokenAnimState>> terminatedTokenStates = new HashMap<>();
+    private Map<String, Integer> discardedCounts = java.util.Collections.emptyMap();
     
     // Zoom support
     private double zoomScale = 1.0;
@@ -1982,7 +1983,7 @@ public class Canvas extends JPanel {
         }
         
         // Draw animated tokens on top of everything
-        if (!animatedTokenStates.isEmpty()) {
+        if (!animatedTokenStates.isEmpty() || !discardedCounts.isEmpty()) {
             drawAnimatedTokens(g2);
         }
         g2.dispose();
@@ -1998,6 +1999,7 @@ public class Canvas extends JPanel {
         
         // Draw accumulated terminated tokens at Terminate nodes
         drawTerminatedTokens(g2);
+        drawDiscardedTokens(g2);
         
         // Keep moving and in-place tokens individual. Completed tokens are rendered once per version at
         // their destination with a count, rather than spread into an ever-growing row of circles.
@@ -2186,6 +2188,29 @@ public class Canvas extends JPanel {
      * completed tokens underneath. Counts are derived from the current replay snapshot, so
      * seeking backwards also reduces them correctly. Movement and join buffers are unchanged.
      */
+    // Terminal outcomes are accumulated outside the active token/queue state.
+    private void drawDiscardedTokens(Graphics2D g2) {
+        Graphics2D marker = (Graphics2D) g2.create();
+        try {
+            marker.setFont(new Font("SansSerif", Font.BOLD, 11));
+            marker.setStroke(new BasicStroke(1.8f));
+            marker.setColor(new Color(0xA33B35));
+            for (Map.Entry<String, Integer> entry : discardedCounts.entrySet()) {
+                ProcessElement element = findElementByIdOrLabel(entry.getKey());
+                if (element == null) continue;
+                Point center = getElementCenter(element);
+                int x = center.x, y = center.y + element.getHeight() / 2 + 18;
+                // When the same transition also terminates successful tokens, keep the symbols apart.
+                if (terminatedTokenStates.containsKey(entry.getKey())) x += 85;
+                marker.drawOval(x - 7, y - 7, 14, 14);
+                marker.drawLine(x - 4, y - 4, x + 4, y + 4);
+                marker.drawLine(x - 4, y + 4, x + 4, y - 4);
+                String label = entry.getValue() + " discarded";
+                marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
+            }
+        } finally { marker.dispose(); }
+    }
+
     private void drawTerminatedTokens(Graphics2D g2) {
         if (terminatedTokenStates == null || terminatedTokenStates.isEmpty()) return;
 
@@ -2674,6 +2699,7 @@ public class Canvas extends JPanel {
     public void setAnimatedTokenStates(Map<String, TokenAnimState> states, Map<String, Color> colors) {
         this.animatedTokenStates = states != null ? states : new HashMap<>();
         this.tokenColors = colors != null ? colors : new HashMap<>();
+        this.discardedCounts = java.util.Collections.emptyMap();
         repaint();
     }
     
@@ -2696,6 +2722,7 @@ public class Canvas extends JPanel {
         this.animatedTokenStates = states != null ? states : new HashMap<>();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         this.tInBufferStates = bufferStates != null ? bufferStates : new HashMap<>();
+        this.discardedCounts = java.util.Collections.emptyMap();
         
         // Accumulate terminated tokens by terminate node
         this.terminatedTokenStates.clear();
@@ -2725,6 +2752,8 @@ public class Canvas extends JPanel {
             return;
         }
         setAnimationState(snapshot.tokenStates, colors, snapshot.bufferStates);
+        this.discardedCounts = snapshot.discardedCounts;
+        repaint();
     }
     
     /**
@@ -2733,6 +2762,7 @@ public class Canvas extends JPanel {
     public void setAnimatedTokens(Map<String, String> positions, Map<String, Color> colors) {
         // Convert to new format - just put tokens at places
         this.animatedTokenStates.clear();
+        this.discardedCounts = java.util.Collections.emptyMap();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         repaint();
     }
@@ -2745,6 +2775,7 @@ public class Canvas extends JPanel {
         this.tokenColors.clear();
         this.tInBufferStates.clear();
         this.terminatedTokenStates.clear();
+        this.discardedCounts = java.util.Collections.emptyMap();
         repaint();
     }
     

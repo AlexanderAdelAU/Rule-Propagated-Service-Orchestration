@@ -84,6 +84,8 @@ public class TokenAnimator {
     // ==================== Data ====================
     
     private List<MarkingEvent> events = new ArrayList<>();
+    // Terminal failures only, unique by token within the recorded run. Not active animation segments.
+    private final List<MarkingEvent> discardedEvents = new ArrayList<>();
     private List<AnimationSegment> segments = new ArrayList<>();
     private long startTime = Long.MAX_VALUE;
     private long endTime = Long.MIN_VALUE;
@@ -500,6 +502,10 @@ public class TokenAnimator {
         
         // Sort events by timestamp
         Collections.sort(events);
+        discardedEvents.clear();
+        Set<String> discardedIds = new HashSet<>();
+        for (MarkingEvent e : events)
+            if (e.isFailed() && discardedIds.add(e.tokenId)) discardedEvents.add(e);
         
         // Generate animation segments from events
         generateSegments();
@@ -3094,6 +3100,24 @@ public class TokenAnimator {
     /**
      * Get animation snapshot at a specific time
      */
+    public Map<String, Integer> getDiscardedCountsAt(long time) {
+        return discardedCountsAtRecordedTime(realTimeAt(time));
+    }
+
+    // Derived from recorded time, so seeking backwards cannot leave stale totals.
+    Map<String, Integer> discardedCountsAtRecordedTime(long real) {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (MarkingEvent e : discardedEvents) {
+            if (e.timestamp > real) break;
+            String location = e.transitionId;
+            // Prefer the recorded transition, then the reported Place; never guess an alternate.
+            if (location == null || !elementPositions.containsKey(location)) location = e.placeId;
+            if (location == null) location = "";
+            counts.merge(location, 1, Integer::sum);
+        }
+        return counts;
+    }
+
     public AnimationSnapshot getAnimationSnapshotAt(long time) {
         Map<String, TokenAnimState> tokenStates = getTokenStatesAt(time);
         Map<String, List<BufferedToken>> bufferStates = new HashMap<>();
@@ -3120,7 +3144,7 @@ public class TokenAnimator {
             buffer.sort(Comparator.comparingLong(t -> t.arrivalTime));
         }
         
-        return new AnimationSnapshot(tokenStates, bufferStates);
+        return new AnimationSnapshot(tokenStates, bufferStates, getDiscardedCountsAt(time));
     }
     
     // ==================== Utility Methods ====================

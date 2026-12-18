@@ -21,6 +21,19 @@ for (const e of events.filter(e=>e.type==="FAILED")) {
   assert.ok(!segs.some(s=>s.phase===PH.AT_PLACE||s.phase===PH.TO_PLACE||s.phase===PH.BUFFERED),e.token+" fictitious visit or queue");
 }
 assert.equal(workflowTimings(events,T).rows.length,22);
+const final = discardedCountsAt(R,R.end);
+assert.equal([...final.values()].reduce((a,b)=>a+b,0),13);
+assert.equal(final.size,2);
+assert.deepEqual([...final.values()].sort((a,b)=>a-b),[6,7]);
+assert.ok([...final.keys()].every(id=>T.isTIn(T.byId.get(id))));
+assert.equal(discardedCountsAt(R,R.start).size,0,"rewind clears discards");
+const f=events.find(e=>e.type==="FAILED");
+const before=discardedCountsAtRecordedTime(R,f.t-1);
+assert.equal(before.size,0,"refusals do not count as terminal failures");
+const extra=buildTimeline([...events,{...f, t:f.t+1}],T);
+assert.equal(extra.discards.length,13,"duplicate failure must not count twice");
+const noFailure=buildTimeline(events.filter(e=>e.type!=="FAILED"),T);
+assert.equal(noFailure.discards.length,0,"refusals/reroutes alone do not discard");
 `, context);
 // Ensure every catalogue entry still loads, parses and builds a nonempty replay.
 for(const e of examples.examples){
