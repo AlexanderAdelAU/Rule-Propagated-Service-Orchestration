@@ -50,3 +50,12 @@ Invocation outcome classification now uses typed transport causes (connection er
 The previous regression's test fixture embedded an unescaped ampersand in XML. The corrected fixture uses the actual XML updater to encode business data, and retains that special character for round-trip testing.
 
 Still not wired into live failure handling: concurrent full-buffer admission, service failure publication, reserved editor guards, instrumentation and analysis. Verify this decision foundation before wiring it to the shared T_out execution path. No change to main.
+
+
+## Phase 2b: independent admission refusal handoff
+
+The previous phase passed all seven infrastructure suites (7,465 host runtime checks and 500,136 fork/join numbering checks), the Windows distribution build, and live Dining Philosophers (five expiries; structural and temporal OK).
+
+EventReactor now separates the synchronized admission operation from an optional BUFFER_FULL handoff. Only the existing Scheduler.QUEUE_FULL result can produce that handoff; it captures the original immutable XML packet, buffer occupancy/capacity and admission timestamp. The currently executing token has already been removed from the queue. The handoff runs outside the queue monitor and never inserts the refused token into a waiting slot. No extra queue is introduced. No handler, an unhandled refusal, invalid/expired token or a handler failure retains terminal drop behaviour. Only a confirmed forwarded disposition suppresses the lost-event increment. Queued or join-held conflicting token numbers cannot use this path. Existing join-reserve and admission rules are not changed.
+
+This is an internal handoff seam, not a deployed alternate routing path. No production ServiceThread handler is installed yet. It must use the correct versioned T_out rules and shared publication mechanism, verify compatible input bindings, prevent token identity conflicts, and record the infrastructure outcome and routing attempt without pretending the Place executed. Explicit rule required; no Otherwise or implicit fallback. The handler must check the original lifetime immediately before publication. The test uses a real EventReactor, deliberate concurrency and the actual pure guard selector, with a test disposition rather than a network publication. A live two-barber run remains outstanding.

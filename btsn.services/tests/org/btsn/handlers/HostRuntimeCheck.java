@@ -58,6 +58,7 @@ public final class HostRuntimeCheck {
             routingMemoryTravelsWithTheToken();
             infrastructureGuardSelection();
             infrastructureFailureClassification();
+            fullBufferHandoffDoesNotHoldQueueLock();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -183,6 +184,97 @@ public final class HostRuntimeCheck {
             == InfrastructureOutcome.INVOCATION_FAILED, "never infer a safe transport failure from message text");
         check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new InterruptedException("stop")))
             == InfrastructureOutcome.INVOCATION_FAILED, "interruption not automatically a timeout");
+    }
+
+    /**
+     * A real reactor with three waiting slots. The fourth occupied customer has
+     * already been dequeued for Place execution. A refused fifth token carries
+     * its own complete packet to the T_out handoff, outside the queue lock.
+     * The test handler stands in for the not-yet-connected publication path.
+     */
+    static void fullBufferHandoffDoesNotHoldQueueLock() throws Exception {
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
+        EventReactor reactor = new EventReactor("ip0", Integer.toString(port));
+        java.lang.reflect.Field max = EventReactor.class.getDeclaredField("MAXQUEUE");
+        max.setAccessible(true);
+        max.setInt(reactor, 3);
+        List<String> drops = new java.util.concurrent.CopyOnWriteArrayList<>();
+        reactor.setDropHandler((id, at, reason) -> drops.add(id + " " + reason));
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<EventReactor.BufferRefusal> captured = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            String active = packet(1140000, "{}", false);
+            reactor.putScheduledToken(active);
+            String executing = reactor.getScheduledToken().firstEntry().getValue();
+            check(executing.contains("<sequenceId>1140000</sequenceId>") && reactor.getQueueSize() == 0,
+                  "executing token already removed from T_in");
+            for (int id : List.of(1140100,1140200,1140300)) reactor.putScheduledToken(packet(id, "{}", false));
+            check(reactor.getQueueSize() == 3, "exactly three waiting while the Place has a token");
+            int lost = reactor.getLostEvents();
+            reactor.putScheduledToken(packet(1140400, "{}", false));
+            check(drops.size() == 1 && drops.get(0).contains("queue was full"), "without a handler the old terminal drop holds");
+            check(reactor.getLostEvents() == lost+1 && reactor.getQueueSize() == 3, "refusal consumes no waiting slot");
+            reactor.setBufferFullHandler(refusal -> {
+                captured.set(refusal);
+                entered.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) return EventReactor.BufferDisposition.dropped("test handoff timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return EventReactor.BufferDisposition.dropped("test interrupted");
+                }
+                // A real guard-selection decision, with an explicit model rule.
+                Map<String,String> header = XPH.findMultipleXMLItems(refusal.packet, "//header/*");
+                InfrastructureRouting.Decision decision = InfrastructureRouting.select(RoutingMemory.read(header), refusal.outcome,
+                    "P4_Place", "processToken", refusal.refusedAt, refusal.notAfter,
+                    List.of("P5_Place"), List.of("processToken"), Map.of(0, "BUFFER_FULL"));
+                return decision.routes() ? EventReactor.BufferDisposition.forwarded() : EventReactor.BufferDisposition.dropped(decision.status.name());
+            });
+            String fifth = managed(packet(1140500, "{\"customer\":\"fifth\"}", false), "overflow-origin");
+            Future<?> refusing = workers.submit(() -> { reactor.putScheduledToken(fifth); return null; });
+            check(entered.await(10, TimeUnit.SECONDS), "Scheduler handed refused packet to T_out handler");
+            EventReactor.BufferRefusal refusal = captured.get();
+            check(refusal.packet.equals(fifth) && refusal.capacity == 3 && refusal.waiting == 3
+                    && refusal.outcome == InfrastructureOutcome.BUFFER_FULL, "immutable complete refused packet and admission snapshot");
+            check(!refusing.isDone(), "T_out handler is deliberately still working");
+            Future<TreeMap<Long,String>> consuming = workers.submit(reactor::getScheduledToken);
+            String next = consuming.get(5, TimeUnit.SECONDS).firstEntry().getValue();
+            check(next.contains("<sequenceId>1140100</sequenceId>"), "Place can dequeue while overflow decision runs");
+            reactor.putScheduledToken(packet(1140600, "{}", false));
+            check(reactor.getQueueSize() == 3, "another token can fill the released slot while refusal remains independent");
+            release.countDown();
+            refusing.get(10, TimeUnit.SECONDS);
+            check(drops.size() == 1 && reactor.getLostEvents() == lost+1, "a handled refusal is not recorded as a lost token");
+            check(executing.contains("<sequenceId>1140000</sequenceId>"), "original executing packet unchanged");
+
+            reactor.setBufferFullHandler(r -> {
+                InfrastructureRouting.Decision d = InfrastructureRouting.select(RoutingMemory.empty(), r.outcome,
+                    "P4_Place", "processToken", r.refusedAt, r.notAfter,
+                    List.of("P5_Place"), List.of("processToken"), Map.of(0, "*OTHERWISE*"));
+                return d.routes() ? EventReactor.BufferDisposition.forwarded() : EventReactor.BufferDisposition.dropped(d.status.name());
+            });
+            reactor.putScheduledToken(packet(1140700, "{}", false));
+            check(drops.size() == 2 && drops.get(1).contains("NO_EXPLICIT_GUARD"), "no explicit guard means terminal drop");
+            reactor.setBufferFullHandler(r -> { throw new IllegalStateException("test routing failure"); });
+            reactor.putScheduledToken(packet(1140800, "{}", false));
+            check(drops.size() == 3 && drops.get(2).contains("queue was full"), "handler failure falls back to terminal drop");
+            java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+            reactor.setBufferFullHandler(r -> { calls.incrementAndGet(); return EventReactor.BufferDisposition.forwarded(); });
+            String expired = packet(1140900, "{}", false).replaceAll("<notAfter>\\d+</notAfter>", "<notAfter>1</notAfter>");
+            reactor.putScheduledToken(expired);
+            check(calls.get() == 0 && drops.size() == 4 && drops.get(3).contains(ServiceThread.EXPIRED_REASON),
+                  "expired overflow packet cannot route");
+            reactor.putScheduledToken(packet(1140200, "{}", false));
+            check(calls.get() == 0 && drops.size() == 5, "a conflicting queued number cannot be rerouted");
+            check(reactor.getQueueSize() == 3, "refused tokens never occupy a buffer slot");
+        } finally {
+            release.countDown();
+            workers.shutdownNow();
+            reactor.shutdown();
+        }
     }
 
     static void perOperationState() throws Exception {

@@ -692,7 +692,69 @@ public class EventReactor extends Thread {
 		}
 	}
 
-	public synchronized void putScheduledToken(String servicePacket) throws InterruptedException, IOException {
+	/**
+	 * Optional handoff to the owning host's T_out failure-routing path. Not a
+	 * route selector: the receiver only conveys the existing Scheduler refusal.
+	 * Return forwarded only after a model-governed publication has succeeded.
+	 * No handler (or a declined decision) preserves the existing terminal drop.
+	 * The handler must not enqueue this token or mutate the executing token.
+	 */
+	interface BufferFullHandler { BufferDisposition refused(BufferRefusal refusal); }
+	private volatile BufferFullHandler bufferFullHandler;
+	void setBufferFullHandler(BufferFullHandler handler) { bufferFullHandler = handler; }
+
+	static final class BufferRefusal {
+		final String packet;
+		final InfrastructureOutcome outcome = InfrastructureOutcome.BUFFER_FULL;
+		final int capacity, waiting;
+		final long refusedAt, notAfter;
+		private final BufferFullHandler handler;
+		BufferRefusal(String packet, BufferFullHandler handler, int capacity, int waiting, long refusedAt, long notAfter) {
+			this.packet = packet;
+			this.handler = handler;
+			this.capacity = capacity;
+			this.waiting = waiting;
+			this.refusedAt = refusedAt;
+			this.notAfter = notAfter;
+		}
+	}
+
+	static final class BufferDisposition {
+		final boolean forwarded;
+		final String failure;
+		private BufferDisposition(boolean forwarded, String failure) {
+			this.forwarded = forwarded;
+			this.failure = failure;
+		}
+		static BufferDisposition forwarded() { return new BufferDisposition(true, null); }
+		static BufferDisposition dropped(String reason) { return new BufferDisposition(false, reason); }
+	}
+
+	public void putScheduledToken(String servicePacket) throws InterruptedException, IOException {
+		BufferRefusal refusal = admitScheduledToken(servicePacket);
+		if (refusal == null) return;
+		// No queue lock is held here. The token in the Place and the waiting
+		// queue are independent of this rejected packet. No extra work queue.
+		BufferDisposition disposition = null;
+		String reason = "dropped: the place's queue was full (capacity " + refusal.capacity + ")";
+		try {
+			if (System.currentTimeMillis() > refusal.notAfter) {
+				reason = ServiceThread.EXPIRED_REASON;
+			} else {
+				disposition = refusal.handler.refused(refusal);
+			}
+		} catch (RuntimeException failure) {
+			logger.log(Level.WARNING, "Could not handle refused admission", failure);
+		}
+		if (disposition != null && disposition.forwarded) return;
+		if (disposition != null && disposition.failure != null && !disposition.failure.isEmpty())
+			reason = disposition.failure;
+		synchronized (this) { lostEvents++; }
+		System.err.println("Discarded number of events: " + lostEvents + " (queue full)");
+		reportDrop(refusal.packet, reason);
+	}
+
+	private synchronized BufferRefusal admitScheduledToken(String servicePacket) throws InterruptedException, IOException {
 		// === DEBUG: Show what we received ===
 	//	System.out.println("=== DEBUG: EVENTREACTOR RECEIVED ===");
 	//	System.out.println(servicePacket);
@@ -722,7 +784,7 @@ public class EventReactor extends Thread {
 		} catch (Exception e) {
 			System.out.println("=== EXCEPTION in prioritiseToken ===");
 			e.printStackTrace();
-			return;
+			return null;
 		}
 		
 		TreeMap<String, String> headerMap = new TreeMap<String, String>();
@@ -734,25 +796,57 @@ public class EventReactor extends Thread {
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents + " (unreadable token)");
 			reportDrop(servicePacket, "dropped: the place could not read the token (no sequenceId or notAfter)");
-			return;
+			return null;
 		}
 		if (pArgs.get(0) == Scheduler.EXPIRED) {
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents + " (token expired)");
 			reportDrop(servicePacket, ServiceThread.EXPIRED_REASON);
-			return;
+			return null;
 		}
 		if (pArgs.get(0) == Scheduler.QUEUE_FULL) {
+			BufferFullHandler handler = bufferFullHandler;
+			if (handler != null) {
+				// The Scheduler decided admission under this queue's lock. Capture that
+				// decision, not a later observation of the buffer. Never enqueue this packet.
+				// Only a live, readable token with an unconflicted number may be offered
+				// for failure routing. Legacy drops remain the default.
+				try {
+					TreeMap<String, String> header = xph.findMultipleXMLItems(servicePacket, "//header/*");
+					TreeMap<String, String> attributes = xph.findMultipleXMLItems(servicePacket, "//joinAttribute/*");
+					TreeMap<String, String> destination = xph.findMultipleXMLItems(servicePacket, "//service/*");
+					int id = Integer.parseInt(header.get("sequenceId"));
+					long now = System.currentTimeMillis();
+					long deadline = Long.parseLong(attributes.get("notAfter"));
+					if (now > deadline) {
+						lostEvents++;
+						reportDrop(servicePacket, ServiceThread.EXPIRED_REASON);
+						return null;
+					}
+					String place = destination.get("serviceName");
+					String operation = destination.get("operation");
+					TokenNumberListener listener = tokenNumberListener;
+					if (id > 0 && id / 1_000_000 != 999 && place != null && operation != null
+							&& (queueService == null || queueService.equals(place))
+							&& (queueOperation == null || queueOperation.equals(operation))
+							&& !queuedNumbers.containsKey(id)
+							&& (listener == null || !listener.waitingAtJoins().containsKey(id))) {
+						return new BufferRefusal(servicePacket, handler, capacity, costKeyTokenMap.size(), now, deadline);
+					}
+				} catch (Exception invalid) {
+					// No routing opportunity is created from an unreadable or conflicting token.
+				}
+			}
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents + " (queue full)");
 			reportDrop(servicePacket, "dropped: the place's queue was full (capacity " + capacity + ")");
-			return;
+			return null;
 		}
 		if (pArgs.get(0) == -1) {
 			lostEvents++;
 			System.err.println("Discarded number of events: " + lostEvents);
 			System.out.println("=== EVENT REJECTED BY SCHEDULER ===");
-			return;
+			return null;
 		}
 		
 		// Event accepted by Scheduler - now process it
@@ -773,7 +867,7 @@ public class EventReactor extends Thread {
 		} catch (Exception e) {
 			System.out.println("=== EXCEPTION in XPath parsing ===");
 			e.printStackTrace();
-			return;
+			return null;
 		}
 		
 		// A token whose number is already waiting here is either the same token delivered again (discarded)
@@ -797,7 +891,7 @@ public class EventReactor extends Thread {
 			case REPEAT:
 				System.err.println("Token " + arrivingId + " delivered a second time at " + place + ": the copy is discarded");
 				if (listener != null) listener.repeated(arrivingId, place);
-				return;
+				return null;
 			case DUPLICATE:
                 // A managed number has distributed ownership. Renaming it locally
                 // would invalidate that ownership and might steal another reservation.
@@ -805,14 +899,14 @@ public class EventReactor extends Thread {
                 if (allocation != null && !allocation.trim().isEmpty()) {
                     lostEvents++;
                     reportDrop(servicePacket, "conflicting managed token number " + arrivingId);
-                    return;
+                    return null;
                 }
 				int renamed = TokenNumbers.renumber(arrivingId, inUse.keySet());
 				if (renamed < 0) {
 					lostEvents++;
 					reportDrop(servicePacket, "a different token numbered " + arrivingId
 						+ " was already waiting here and no other number of its workflow was free");
-					return;
+					return null;
 				}
 				System.err.println("Token " + arrivingId + " is already waiting at " + place + ": this different token is renamed " + renamed);
 				servicePacket = TokenNumbers.renumberPacket(servicePacket, headerMap, arrivingId, renamed);
@@ -889,6 +983,7 @@ public class EventReactor extends Thread {
 		}
 		
 		System.out.println("=== END EVENT PROCESSING ===");
+		return null;
 	}
 
 	// ===== ADD TO Scheduler.java =====
