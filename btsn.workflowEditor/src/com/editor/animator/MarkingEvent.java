@@ -49,6 +49,8 @@ public class MarkingEvent implements Comparable<MarkingEvent> {
     public boolean isFailed() { return "FAILED".equals(eventType); }
     public boolean isForkConsumed() { return "FORK_CONSUMED".equals(eventType); }
     public boolean isGenerated() { return "GENERATED".equals(eventType); }
+    public boolean isBufferFull() { return "BUFFER_FULL".equals(eventType); }
+    public boolean isRerouted() { return "REROUTED".equals(eventType); }
     
     @Override
     public int compareTo(MarkingEvent other) {

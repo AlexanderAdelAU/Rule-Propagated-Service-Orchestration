@@ -6,7 +6,7 @@
 
 **[Watch the recorded Dual Sleeping Barber run](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)** · [Process model](../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json) · [Deployment](../../btsn.common/ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json) · [Recorded analysis](../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)
 
-The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser uses the original Monitor marking events, not a simulation. Orange crossed rings mark refused admission at T_in; the token then follows the recorded T_out-to-alternate-T_in arc, without a fictitious service visit. The counters distinguish refusals, reroutes and final failures.
+The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Orange crossed rings mark refused admission at T_in; the token then follows the recorded T_out-to-alternate-T_in arc, without a fictitious service visit. The counters distinguish refusals, reroutes and final failures.
 
 To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. The generated launcher and recorded overload schedule are included:
 
@@ -72,4 +72,4 @@ The first live test exposed that a separate infrastructure selector interpreted 
 
 See [infrastructure routing](../infrastructure-routing/README.md) and [Architecture.md](../../Architecture.md#architectural-invariant-for-infrastructure-outcomes).
 
-Remaining work: dedicated desktop Animator support for BUFFER_FULL/REROUTED, comparative performance benchmarking, broader business-schema compatibility and the other reserved invocation outcomes. This is a live research acceptance test, not a production resilience or delivery guarantee.
+Remaining work: comparative performance benchmarking, broader business-schema compatibility and the other reserved invocation outcomes. This is a live research acceptance test, not a production resilience or delivery guarantee.

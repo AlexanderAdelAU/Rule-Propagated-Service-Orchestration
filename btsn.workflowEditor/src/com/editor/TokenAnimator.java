@@ -1383,7 +1383,7 @@ public class TokenAnimator {
             if (e.isFork() && forkEvent == null) {
                 forkEvent = e;
             }
-            if ((e.isEnter() || e.isBuffered()) && firstEnterOrBuffered == null) {
+            if ((e.isEnter() || e.isBuffered() || e.isBufferFull()) && firstEnterOrBuffered == null) {
                 firstEnterOrBuffered = e;
             }
         }
@@ -1401,7 +1401,18 @@ public class TokenAnimator {
             && generatedEvent.transitionId != null && elementPositions.containsKey(generatedEvent.transitionId)
             && placeToTIn.get(firstEnterOrBuffered.placeId) != null;
         
-        if (isChild && forkEvent != null && forkBeforeFirstEnter) {
+        if (firstEnterOrBuffered != null && firstEnterOrBuffered.isBufferFull() && generatedEvent != null && !forkBeforeFirstEnter) {
+            // A refusal is an admission outcome, not a wait in the queue or a service visit.
+            // Like browser replay, follow the recorded initial arrival directly to its T_in.
+            String tIn = placeToTIn.get(firstEnterOrBuffered.placeId);
+            String eg = generatedEvent.transitionId;
+            if (tIn != null && eg != null && elementPositions.containsKey(eg)
+                    && firstEnterOrBuffered.timestamp > generatedEvent.timestamp) {
+                segments.add(new AnimationSegment(tokenId, version, Phase.TRAVELING_TO_TIN,
+                    generatedEvent.timestamp, firstEnterOrBuffered.timestamp,
+                    firstEnterOrBuffered.placeId, tIn, null, eg, tIn, null, eg));
+            }
+        } else if (isChild && forkEvent != null && forkBeforeFirstEnter) {
             // Child token with FORK that comes before first ENTER: animate from fork point to destination
             // IMPORTANT: The FORK event's toPlace is often wrong (just the fork location label like "P1")
             // The child's actual destination is in the EXIT event that follows the FORK
@@ -1897,6 +1908,48 @@ public class TokenAnimator {
                 }
                 processedIndices.add(i);
                 
+            } else if (current.isBufferFull()) {
+                // Refusal occupies neither the queue nor the Place. Wait at the admission boundary
+                // only until the recorded reroute or terminal failure, not until another token enters.
+                String tIn = placeToTIn.get(current.placeId);
+                for (int j = i + 1; j < tokenEvents.size(); j++) {
+                    MarkingEvent next = tokenEvents.get(j);
+                    if (!Objects.equals(current.placeId, next.placeId) || !(next.isRerouted() || next.isFailed())) continue;
+                    if (tIn != null && next.timestamp > current.timestamp)
+                        segments.add(new AnimationSegment(tokenId, version, Phase.REFUSED_AT_TIN,
+                            current.timestamp, next.timestamp, current.placeId, tIn, null, null, null, null, null));
+                    break;
+                }
+            } else if (current.isRerouted()) {
+                // Use the actual outgoing arc of the normal T_out; never fabricate an ENTER or EXIT.
+                String tOut = placeToTOut.get(current.placeId);
+                String dest = resolveToServiceName(current.toPlace), tIn = placeToTIn.get(dest);
+                if (tOut != null && tIn != null && tOutToNextTIns.getOrDefault(tOut, Collections.emptyList()).contains(tIn)) {
+                    for (int j = i + 1; j < tokenEvents.size(); j++) {
+                        MarkingEvent next = tokenEvents.get(j);
+                        if (!Objects.equals(dest, next.placeId)
+                                || !(next.isBufferFull() || next.isBuffered() || next.isEnter() || next.isFailed())) continue;
+                        if (next.timestamp > current.timestamp)
+                            segments.add(new AnimationSegment(tokenId, version, Phase.REROUTING_TO_TIN,
+                                current.timestamp, next.timestamp, dest, tIn, tOut, tOut, tIn, null, null));
+                        break;
+                    }
+                }
+            } else if (current.isFailed()) {
+                // Only a failure following a refusal has this admission-boundary marker. Ordinary
+                // failed service calls retain their existing desktop handling.
+                for (int j = i - 1; j >= 0; j--) {
+                    MarkingEvent previous = tokenEvents.get(j);
+                    if (!Objects.equals(previous.placeId, current.placeId)) continue;
+                    if (previous.isBufferFull()) {
+                        String tIn = placeToTIn.get(current.placeId);
+                        if (tIn != null)
+                            segments.add(new AnimationSegment(tokenId, version, Phase.REFUSAL_FAILED,
+                                current.timestamp, current.timestamp + 600, current.placeId, tIn,
+                                null, null, null, null, null));
+                    }
+                    break;
+                }
             } else if (current.isTerminate()) {
                 // Token terminated
                 String tOut = placeToTOut.get(current.placeId);
@@ -2934,7 +2987,8 @@ public class TokenAnimator {
             // The passage through a place (in, the service, out) and the step to a terminate node: the real steps
             // that take a few ms. Travel between places and waits are already drawn at a visible pace.
             boolean passage = s.phase == Phase.TRAVELING_TO_PLACE || s.phase == Phase.AT_PLACE
-                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE;
+                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE
+                || s.phase == Phase.REFUSED_AT_TIN || s.phase == Phase.REROUTING_TO_TIN;
             if (!passage || s.endTime <= s.startTime) continue;
             startsByEnd.computeIfAbsent(index.get(s.endTime), x -> new ArrayList<>()).add(index.get(s.startTime));
         }
