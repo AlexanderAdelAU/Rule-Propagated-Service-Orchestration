@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [forward, reverse, no-rule, binding]
+        mode: [forward, reverse, no-rule, binding, random]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -58,7 +58,7 @@ jobs:
           setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
             -Doutput.dir="$PWD/ci-dualbarber" -Dhost.template.dir="$PWD/ci-dualbarber/host-template" \
             -Deg1.trigger.file="$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
-            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 \
+            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 -Darrival.seed=42 \
             > ci-dualbarber/launcher.log 2>&1 &
           launcher_pid=$!
           cleanup() {

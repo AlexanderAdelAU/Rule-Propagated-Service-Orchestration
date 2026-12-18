@@ -21,6 +21,10 @@ for line in launcher.splitlines():
         sent[pending] = int(m.group(1))
         pending = None
 assert len(sent) == 22 and all(i % 100 == 0 for i in sent), f"expected 22 independent roots: {sent}"
+choices = {int(i): p for i,p in re.findall(r"RANDOM ARRIVAL (\d+) -> (P[12]_Place)",launcher)}
+if mode=="random":
+    assert set(choices)==set(sent) and set(choices.values())==set(hosts), f"random choices must cover both hosts: {choices}"
+    print("Initial customer choices:", dict(Counter(choices.values())))
 rows = defaultdict(list)
 with (out/"events.tsv").open() as f:
     for r in csv.DictReader(f, delimiter="\t"):
@@ -33,6 +37,9 @@ def require(ok, why):
 completed, failed, doubled = set(), set(), set()
 routes, refusals, executions = Counter(), Counter(), Counter()
 for token in sorted(sent):
+    if mode=="random":
+        first = choices[token]
+        other = hosts[1] if first==hosts[0] else hosts[0]
     events = rows[token]
     typ = lambda k: [r for r in events if r["event"] == k]
     births, enters, drops = typ("GENERATED"), typ("ENTER"), typ("FAILED")
@@ -94,7 +101,10 @@ for host in hosts:
 if mode=="no-rule":
     require(not routes and executions[other]==0, "missing rule nevertheless used alternate")
 else:
-    require(routes[(first,other)]>0 and executions[other]>0, "no alternate service completed a haircut")
+    if mode=="random":
+        require(sum(routes.values())>0 and all(executions[h]>0 for h in hosts), "no random overflow or missing barber executions")
+    else:
+        require(routes[(first,other)]>0 and executions[other]>0, "no alternate service completed a haircut")
     require(bool(doubled), "never observed both barbers full / memory exhaustion")
     if mode=="binding":
         log = (out/"P1_Place.out.txt").read_text(errors="replace")

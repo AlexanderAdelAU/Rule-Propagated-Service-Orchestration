@@ -40,6 +40,7 @@ public class ProcessElement {
     // Additional attributes for Event Generators
     private String generatorRate = "1000";  // Token generation rate in ms
     private String tokenVersion = "v001";   // Version prefix for generated tokens
+    private boolean randomArrivals = false;
     private String tokenFormat = "";        // TokenFormats/<name>.json that fills each token's data; blank: the first place's service
     private String launchProcess = "";      // a Signal node: the process it launches (e.g. financial/Workflow/Loan_Compensation_Workflow)
     
@@ -679,6 +680,9 @@ public class ProcessElement {
     public void setTokenVersion(String version) {
         this.tokenVersion = version;
     }
+
+    public boolean isRandomArrivals() { return randomArrivals; }
+    public void setRandomArrivals(boolean random) { randomArrivals = random; }
 
     public String getTokenFormat() { return tokenFormat; }
     public void setTokenFormat(String format) { this.tokenFormat = format == null ? "" : format.trim(); }

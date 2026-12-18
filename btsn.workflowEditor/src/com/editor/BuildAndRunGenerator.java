@@ -62,6 +62,7 @@ public final class BuildAndRunGenerator {
         public final Map<String, String> versions = new LinkedHashMap<>();
         public final Map<String, String> data = new LinkedHashMap<>();       // generator id -> fields every token carries (name=value,...)
         public final Map<String, Integer> joins = new LinkedHashMap<>();     // generator id -> tokens of the initial marking it sets, once
+        public final Map<String, String> arrivalChoices = new LinkedHashMap<>();
         public final Map<String, String> markings = new LinkedHashMap<>();   // generator id -> marking over several places (place.operation=input,...;...)
         public final Map<String, String> services = new LinkedHashMap<>();  // generator id -> service at its target place
         public String tokenGenerator = "";  // the profile's "tokenGenerator", when it names one (else the runtime's default)
@@ -176,7 +177,18 @@ public final class BuildAndRunGenerator {
             if (element.getType() != ProcessElement.Type.EVENT_GENERATOR) continue;
             Canvas.GeneratorRole role = canvas.generatorRole(element);
             if (role.marking()) { planMarking(plan, registry, element, role); continue; }
-            ProcessElement place = firstPlaceAfter(canvas, element);
+            ProcessElement place = element.isRandomArrivals() ? role.place : firstPlaceAfter(canvas, element);
+            if (element.isRandomArrivals()) {
+                List<String> destinations = new ArrayList<>();
+                for (ProcessElement choice : role.arrivalChoices) {
+                    String host = registry.nodeFor(choice);
+                    if (!isHost(host)) plan.problems.add("Random arrival destination is not deployed: " + choice.getLabel());
+                    else destinations.add(host + "_Place." + choice.getServiceOperations().get(0).getName());
+                }
+                if (new LinkedHashSet<>(destinations).size() != destinations.size())
+                    plan.problems.add("Random arrival destinations must be distinct deployed operations.");
+                plan.arrivalChoices.put(element.getId(), String.join(";", destinations));
+            }
             if (place == null || place.getServiceOperations().isEmpty() || registry.nodeFor(place).isEmpty()) continue;
             plan.targets.put(element.getId(), registry.nodeFor(place) + "_Place");
             plan.operations.put(element.getId(), place.getServiceOperations().get(0).getName());
@@ -447,6 +459,8 @@ public final class BuildAndRunGenerator {
                 x.append("    <property name=\"").append(slot).append(".format.service\" value=\"").append(xml(plan.tokenFormat(run.generatorId))).append("\"/>\n");
             if (plan.data.containsKey(run.generatorId))
                 x.append("    <property name=\"").append(slot).append(".data\" value=\"").append(xml(plan.data.get(run.generatorId))).append("\"/>\n");
+            if (plan.arrivalChoices.containsKey(run.generatorId))
+                x.append("    <property name=\"").append(slot).append(".arrival.choices\" value=\"").append(xml(plan.arrivalChoices.get(run.generatorId))).append("\"/>\n");
             Integer join = plan.joins.get(run.generatorId);
             if (join != null && plan.markings.containsKey(run.generatorId)) {
                 x.append("    <!-- ").append(xml(run.generatorId)).append(" sets the initial marking, once: these tokens, in these places, as one workflow. -->\n");

@@ -3521,6 +3521,8 @@ public class Canvas extends JPanel {
         public ProcessElement join;                           // the first marked join, or null
         public final List<String> inputs = new ArrayList<>(); // every marked input, in token order
         public final List<Mark> marks = new ArrayList<>();
+        public final List<ProcessElement> arrivalChoices = new ArrayList<>();
+        public final List<String> problems = new ArrayList<>();
         public boolean marking() { return !marks.isEmpty(); }
         public int tokens() { int n = 0; for (Mark m : marks) n += m.count; return n; }
     }
@@ -3537,6 +3539,23 @@ public class Canvas extends JPanel {
         GeneratorRole role = new GeneratorRole();
         List<Arrow> out = new ArrayList<>();
         for (Arrow a : arrows) if (a.getSource() == generator && a.getTarget() != null) out.add(a);
+        if (generator.isRandomArrivals()) {
+            if (out.size() < 2) role.problems.add(generator.getLabel() + ": random arrivals require at least two outgoing arcs.");
+            for (Arrow a : out) {
+                ProcessElement target = a.getTarget(), place = placeAfter(target);
+                if (target.getType() != ProcessElement.Type.TRANSITION || "JoinNode".equals(target.getNodeType())
+                        || a.getTokens() != null || place == null || place.getServiceOperations().size() != 1
+                        || place.getServiceOperations().get(0).getArguments().size() != 1
+                        || !"token".equals(place.getServiceOperations().get(0).getArguments().get(0).getName())) {
+                    role.problems.add(generator.getLabel() + ": each random arrival arc must feed a non-join T_in with one operation accepting token, and no marking count.");
+                    continue;
+                }
+                if (role.arrivalChoices.contains(place)) role.problems.add(generator.getLabel() + ": duplicate random arrival destination.");
+                else role.arrivalChoices.add(place);
+            }
+            if (!role.arrivalChoices.isEmpty()) role.place = role.arrivalChoices.get(0);
+            return role;
+        }
         if (out.isEmpty()) return role;
         boolean marking = out.size() > 1;
         for (Arrow a : out) if (a.getTokens() != null || "JoinNode".equals(a.getTarget().getNodeType())) marking = true;
@@ -3563,7 +3582,7 @@ public class Canvas extends JPanel {
     /** "M0 x2" for a generator that sets the initial marking; null for one that issues arrivals. */
     public String generatorBadge(ProcessElement generator) {
         GeneratorRole role = generatorRole(generator);
-        return role.marking() ? "M\u2080 \u00d7" + role.tokens() : null;
+        return generator.isRandomArrivals() ? "Random" : role.marking() ? "M\u2080 \u00d7" + role.tokens() : null;
     }
     /** One mark in words: "2 into NS_Green's join (token_branch1, token_branch2)", "1 into Left (token)". */
     private static String markText(Mark m) {
@@ -3573,6 +3592,7 @@ public class Canvas extends JPanel {
     /** The generator's role in words, for its Attributes. */
     public String generatorRoleText(ProcessElement generator) {
         GeneratorRole role = generatorRole(generator);
+        if (generator.isRandomArrivals()) return "Random arrivals: each independent token chooses exactly one outgoing arc, uniformly. Not an initial marking or a fork.";
         if (role.marking()) {
             if (role.marks.size() == 1) {
                 Mark m = role.marks.get(0);
@@ -3616,6 +3636,7 @@ public class Canvas extends JPanel {
         for (ProcessElement generator : elements) {
             if (generator.getType() != ProcessElement.Type.EVENT_GENERATOR) continue;
             GeneratorRole role = generatorRole(generator);
+            notes.addAll(role.problems);
             for (Mark m : role.marks) {
                 String arc = generator.getLabel() + " \u2192 " + m.arc.getTarget().getLabel();
                 if (m.place == null) notes.add(arc + " marks no place: draw an arc from " + m.arc.getTarget().getLabel() + " into the place it should mark.");
@@ -3762,6 +3783,8 @@ public class Canvas extends JPanel {
                 json.append(",\n      \"rotation\": ").append(element.getRotationAngle());
                 json.append(",\n      \"generator_rate\": \"").append(escapeJSON(element.getGeneratorRate())).append("\"");
                 json.append(",\n      \"token_version\": \"").append(escapeJSON(element.getTokenVersion())).append("\"");
+                if (element.isRandomArrivals())
+                    json.append(",\n      \"arrival_mode\": \"random\"");
                 if (!element.getTokenFormat().isEmpty())
                     json.append(",\n      \"token_format\": \"").append(escapeJSON(element.getTokenFormat())).append("\"");
                 
@@ -4033,6 +4056,7 @@ public class Canvas extends JPanel {
                     element.setTokenVersion(tokenVersion);
                 }
                 // token_data (fixed name=value fields) from older processes is not kept: a token's data comes from its token data file.
+                element.setRandomArrivals("random".equals(extractValue(block, "arrival_mode")));
                 String tokenFormat = extractValue(block, "token_format");
                 if (tokenFormat != null) element.setTokenFormat(tokenFormat);
                 

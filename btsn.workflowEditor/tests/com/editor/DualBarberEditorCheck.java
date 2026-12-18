@@ -54,6 +54,7 @@ public final class DualBarberEditorCheck {
         boolean control = "no-rule".equals(mode);
         boolean reverse = "reverse".equals(mode);
         boolean binding = "binding".equals(mode);
+        boolean random = "random".equals(mode);
         Canvas canvas=new Canvas(); canvas.setSize(1120,620); canvas.setProcessType("PetriNet");
         canvas.setDefinitionLocation(process.toFile());
         canvas.useCatalogue(common.resolve("BusinessServiceDefinitions/petrinet/PetriNetModels.json").toFile());
@@ -75,6 +76,7 @@ public final class DualBarberEditorCheck {
         canvas.useService(p2,"HaircutService","processToken");
         canvas.setClickConnectMode(true);
         connect(canvas,eg,reverse?i2:i1);
+        if (random) { eg.setRandomArrivals(true); connect(canvas,eg,i2); }
         connect(canvas,i1,p1); connect(canvas,p1,o1); Arrow done1=connect(canvas,o1,e1);
         connect(canvas,i2,p2); connect(canvas,p2,o2); Arrow done2=connect(canvas,o2,e2);
         if (!control) guard(connect(canvas,o1,i2),"BUFFER_FULL");
@@ -97,7 +99,7 @@ public final class DualBarberEditorCheck {
             System.out.println("EDITOR OVERFLOW BINDING: distinct business outputs, compatible inputs; incompatible input rejected");
         }
         check("T_in".equals(i1.getTransitionType())&&"T_in".equals(i2.getTransitionType())&&"T_out".equals(o1.getTransitionType())&&"T_out".equals(o2.getTransitionType()),"Canvas did not derive transition types");
-        check(canvas.getElements().size()==9 && canvas.getArrows().size()==(control?8:9),"Wrong topology");
+        check(canvas.getElements().size()==9 && canvas.getArrows().size()==(control?8:random?10:9),"Wrong topology");
         check(canvas.validateServiceContracts().isEmpty(),"Design contracts: "+canvas.validateServiceContracts());
         List<String> warnings=canvas.validatePetriNet();
         warnings.removeAll(canvas.deploymentGaps());
@@ -134,6 +136,10 @@ public final class DualBarberEditorCheck {
         BuildAndRunGenerator.Plan plan=BuildAndRunGenerator.plan(loaded,process.toFile());
         check(plan.problems.isEmpty(),"Build plan: "+plan.problems);
         check(plan.nodes.size()==2&&plan.nodes.containsAll(List.of("P1","P2"))&&(reverse?"P2_Place":"P1_Place").equals(plan.targets.get("EVENT_GENERATOR")),"Wrong build plan: "+plan.nodes+" "+plan.targets);
+        if (random) {
+            check("P1_Place.processToken;P2_Place.processToken".equals(plan.arrivalChoices.get("EVENT_GENERATOR")), "random choices from actual model");
+            check(!plan.joins.containsKey("EVENT_GENERATOR") && !plan.markings.containsKey("EVENT_GENERATOR"), "random arrivals are not marking");
+        }
         check(!plan.profileExists,"Profile already existed");
         BuildAndRunDialog dialog=new BuildAndRunDialog(null,plan);
         File launcher;

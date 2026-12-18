@@ -278,6 +278,15 @@ public class EditorFrame extends JPanel {
             attributesPanel.add(formatButtons);
 
             // What this generator does, from its one arc: arrivals, or the initial marking of a closed net (sent once).
+            JCheckBox randomArrivals = new JCheckBox("Random arrivals (one outgoing arc per token)", element.isRandomArrivals());
+            randomArrivals.setToolTipText("Choose one destination uniformly for each independent customer. Off preserves initial marking behaviour.");
+            randomArrivals.addActionListener(e -> {
+                canvas.saveUndoState();
+                element.setRandomArrivals(randomArrivals.isSelected());
+                canvas.repaint();
+                SwingUtilities.invokeLater(() -> updateSelection(element));
+            });
+            attributesPanel.add(randomArrivals);
             Canvas.GeneratorRole role = canvas.generatorRole(element);
             if (role.marking()) {
                 freshRateField.setEnabled(false);
