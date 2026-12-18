@@ -791,6 +791,21 @@ Check the report's first section, **CANONICAL WORKFLOW RECONSTRUCTION**:
   of tokens.
 - `Structural result: [OK]`.
 - There should be no forks or joins.
+- A workflow without an end is listed either as **lost in transit** or as **still open at capture**. Lost in transit
+  means a T_out sent it and the receiving place never recorded it arriving: it was dropped on the way, or was still
+  queued when the records were collected. Any lost workflow makes the result `[CHECK]`.
+
+If any token was refused, rerouted or lost, an **ADMISSION AND OVERFLOW** section follows. It states recorded
+infrastructure outcomes, not business meaning:
+
+- **Outcomes**: one per generated workflow, with a total that must account for all of them. The outcomes are completed,
+  completed after being rerouted, dropped (with the recorded reason: no `BUFFER_FULL` route, refused at every place the
+  model routes it to, route unusable, or lifetime expired), lost in transit, and still open.
+- **Per place**: arrivals (first place reached, rerouted here, from an earlier place), refusals, reroutes elsewhere,
+  drops, entries into the place, and the peak queue against the capacity the place recorded when it refused.
+
+Section 6 checks each place's peak queue against that recorded capacity. A place that never refused shows
+`capacity never reached`.
 
 A closed net (one started from an initial marking, such as the traffic light or the dining philosophers) never completes a workflow, so its first section is **CLOSED NET (initial marking)** instead:
 

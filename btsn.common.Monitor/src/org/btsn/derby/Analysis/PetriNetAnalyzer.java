@@ -2481,7 +2481,8 @@ public class PetriNetAnalyzer {
         analysis.incompleteRoots.removeAll(analysis.completedRoots);
         analysis.incompleteRoots.removeAll(analysis.failedRoots);
         analysis.incompleteWorkflows = analysis.incompleteRoots.size();
-        
+        classifyAdmission(analysis, workflowBase, parentByChild);
+
         logger.info("Canonical reconstruction: generated=" + analysis.generatedWorkflows +
             ", completed=" + analysis.completedWorkflows +
             ", monitorAck=" + analysis.monitorAcknowledgements +
@@ -2589,6 +2590,55 @@ public class PetriNetAnalyzer {
         report.append("   Structural result:         ").append(canonical.joinFamilyViolations == 0 && other == 0 ? "[OK]" : "[CHECK]").append("\n\n");
     }
 
+    /** "[OK] BOUNDED: peak queue 3 of capacity 3": the capacity is the one the place recorded when it refused. */
+    static String queueBound(PlaceAdmission queue) {
+        if (queue.capacity < 0)
+            return "[OK] BOUNDED: peak queue " + queue.peakQueue + ", capacity never reached (no refusal recorded)";
+        boolean bounded = queue.peakQueue <= queue.capacity;
+        return (bounded ? "[OK] BOUNDED" : "[FAIL] EXCEEDED") + ": peak queue " + queue.peakQueue
+               + " of capacity " + queue.capacity + " (recorded at refusal)";
+    }
+
+    /** What happened to every generated workflow, and what each place's T_in admitted, refused and passed on. */
+    private void appendAdmission(StringBuilder report, int workflowBase, CanonicalWorkflowAnalysis canonical, ServiceDisplayNames names) {
+        report.append("ADMISSION AND OVERFLOW (recorded infrastructure outcomes)\n");
+        report.append("   Workflow outcomes (each generated workflow counted once):\n");
+        int accounted = 0;
+        for (Map.Entry<String, Integer> outcome : canonical.outcomes.entrySet()) {
+            accounted += outcome.getValue();
+            report.append(String.format("     %-62s %5d", outcome.getKey() + ":", outcome.getValue()));
+            if (OUTCOME_LOST.equals(outcome.getKey()) && outcome.getValue() > 0) report.append("  [CHECK]");
+            report.append("\n");
+        }
+        report.append(String.format("     %-62s %s%n", "Accounted:", accounted + " of " + canonical.generatedWorkflows
+                + (accounted == canonical.generatedWorkflows ? "" : "  [CHECK]")));
+        if (!canonical.lostRoots.isEmpty())
+            report.append("     A place records a token arriving when it takes it from its queue or refuses it: a lost\n")
+                  .append("     token was dropped on the way, or was still queued when the records were collected.\n");
+        report.append("   Per place:\n");
+        for (Map.Entry<String, PlaceAdmission> entry : canonical.admission.entrySet()) {
+            PlaceAdmission p = entry.getValue();
+            int arrivals = p.firstArrivals + p.reroutedIn + p.fromEarlierPlace;
+            if (arrivals == 0 && p.neverArrived == 0 && p.refused == 0) continue;
+            report.append("     ").append(names.describe(workflowBase, entry.getKey())).append(":\n");
+            report.append("       Arrivals:                            ").append(arrivals)
+                  .append(" (first place reached ").append(p.firstArrivals)
+                  .append(", rerouted here ").append(p.reroutedIn);
+            if (p.fromEarlierPlace > 0) report.append(", from an earlier place ").append(p.fromEarlierPlace);
+            report.append(")\n");
+            if (p.neverArrived > 0)
+                report.append("       Sent here, never recorded arriving:  ").append(p.neverArrived).append("  [CHECK]\n");
+            report.append("       Refused, queue full:                 ").append(p.refused).append("\n");
+            report.append("       Rerouted elsewhere after refusal:    ").append(p.reroutedOut).append("\n");
+            report.append("       Dropped here:                        ").append(p.dropped).append("\n");
+            report.append("       Entered the place:                   ").append(p.entered).append("\n");
+            if (p.peakQueue >= 0)
+                report.append("       Peak queue observed:                 ").append(p.peakQueue)
+                      .append(p.capacity >= 0 ? " of capacity " + p.capacity : " (capacity never reached)").append("\n");
+        }
+        report.append("\n");
+    }
+
     public String generateWorkflowReport(int workflowBase) {
         ServiceDisplayNames names = getServiceDisplayNames();
         StringBuilder report = new StringBuilder();
@@ -2629,14 +2679,21 @@ public class PetriNetAnalyzer {
         report.append("   Unassigned place visits:   ").append(canonical.unassignedPlaceVisits).append("\n");
         report.append("   Join-family violations:    ").append(canonical.joinFamilyViolations).append("\n");
         report.append("   Roots without business termination: ").append(canonical.incompleteWorkflows).append("\n");
-        if (!canonical.incompleteRoots.isEmpty()) {
-            report.append("     Roots still open at capture: ").append(canonical.incompleteRoots).append("\n");
+        if (!canonical.lostRoots.isEmpty()) {
+            report.append("     Lost in transit (sent, never recorded arriving): ").append(canonical.lostRoots.size())
+                  .append(" ").append(canonical.lostRoots).append("\n");
         }
-        
+        Set<Integer> stillOpen = new java.util.TreeSet<>(canonical.incompleteRoots);
+        stillOpen.removeAll(canonical.lostRoots);
+        if (!stillOpen.isEmpty()) {
+            report.append("     Roots still open at capture: ").append(stillOpen).append("\n");
+        }
+
         boolean canonicalOk = canonical.generatedWorkflows > 0 &&
                               canonical.orphanForkChildren == 0 &&
                               canonical.unassignedPlaceVisits == 0 &&
-                              canonical.joinFamilyViolations == 0;
+                              canonical.joinFamilyViolations == 0 &&
+                              canonical.lostRoots.isEmpty();
         report.append("   Structural result:         ")
               .append(canonical.generatedWorkflows == 0 ? "[UNAVAILABLE: no GENERATED provenance]" : (canonicalOk ? "[OK]" : "[CHECK]"))
               .append("\n\n");
@@ -2651,6 +2708,7 @@ public class PetriNetAnalyzer {
                 report.append("   ").append(event.getKey()).append(": ").append(event.getValue()).append("\n");
             report.append("\n");
         }
+        if (!closedNet && canonical.admissionActivity) appendAdmission(report, workflowBase, canonical, names);
         report.append("2. LOGICAL PLACE EXECUTIONS\n");
         if (canonical.placeExecutions.isEmpty()) {
             report.append("   No ENTER events recorded\n");
@@ -2710,9 +2768,16 @@ public class PetriNetAnalyzer {
         
         report.append("6. CAPACITY VERIFICATION\n");
         for (String place : places) {
-            boolean bounded = verifyBoundedCapacity(place, workflowBase, 50);
-            report.append("   ").append(names.describe(workflowBase, place)).append(": ")
-                  .append(bounded ? "[OK] BOUNDED" : "[FAIL] EXCEEDED").append("\n");
+            PlaceAdmission queue = canonical.admission.get(place);
+            report.append("   ").append(names.describe(workflowBase, place)).append(": ");
+            if (queue != null && queue.peakQueue >= 0) {
+                report.append(queueBound(queue)).append("\n");
+                logger.info("Capacity verification for " + place + ": " + queueBound(queue));
+            } else {
+                // Older captures record no queue lengths: fall back to the place marking.
+                boolean bounded = verifyBoundedCapacity(place, workflowBase, 50);
+                report.append(bounded ? "[OK] BOUNDED" : "[FAIL] EXCEEDED").append(" (no queue lengths recorded)\n");
+            }
         }
         
         report.append("\n7. DATA QUALITY\n");
@@ -3164,6 +3229,170 @@ public class PetriNetAnalyzer {
         /** Duplicate numbers renamed at a place ("02 -> 04 at P3_Place"), and repeat deliveries discarded. */
         public List<String> renamedTokens = new ArrayList<>();
         public List<String> repeatDeliveries = new ArrayList<>();
+        /** Open roots (a subset of incompleteRoots) with a send that the receiving place never recorded arriving. */
+        public Set<Integer> lostRoots = new java.util.TreeSet<>();
+        /** Each generated root counted once, in report order (labels are the OUTCOME_* constants). */
+        public Map<String, Integer> outcomes = new java.util.LinkedHashMap<>();
+        /** place -> what its T_in admitted, refused and passed on. */
+        public Map<String, PlaceAdmission> admission = new TreeMap<>();
+        /** A refusal, a reroute or a lost send was recorded: the admission section is reported. */
+        public boolean admissionActivity;
+    }
+
+    public static final String OUTCOME_COMPLETED = "Completed without being rerouted";
+    public static final String OUTCOME_COMPLETED_REROUTED = "Completed after being rerouted";
+    public static final String OUTCOME_NO_ROUTE = "Dropped: refused, and the model has no BUFFER_FULL route";
+    public static final String OUTCOME_EXHAUSTED = "Dropped: refused at every place the model routes it to";
+    public static final String OUTCOME_ROUTE_UNUSABLE = "Dropped: refused, and its BUFFER_FULL route could not be used";
+    public static final String OUTCOME_EXPIRED = "Dropped: lifetime expired";
+    public static final String OUTCOME_OTHER_FAILURE = "Failed for another reason (see Failed workflows above)";
+    public static final String OUTCOME_LOST = "Lost in transit (sent, never recorded arriving)";
+    public static final String OUTCOME_OPEN = "Still open at capture";
+
+    /** What one place's T_in did with the tokens sent to it. Counts are recorded events, not inferences. */
+    public static class PlaceAdmission {
+        public int firstArrivals;          // the first place the token reached (GENERATED there)
+        public int reroutedIn;             // arrived after a refusal elsewhere rerouted it here
+        public int fromEarlierPlace;       // arrived from an earlier place's ordinary T_out
+        public int neverArrived;           // sent here (EXIT or REROUTED) with no arrival record here
+        public int refused;                // BUFFER_FULL: queue full on arrival
+        public int reroutedOut;            // REROUTED from here after a refusal
+        public int dropped;                // tokens that FAILED here
+        public int entered;                // ENTER: the place took the token
+        public int peakQueue = -1;         // largest queue observed; -1 when no arrival recorded a queue length
+        public int capacity = -1;          // largest capacity recorded with a refusal; -1 when it never refused
+    }
+
+    private static final java.util.regex.Pattern RECORDED_CAPACITY = java.util.regex.Pattern.compile("\\(capacity (\\d+)\\)");
+
+    /** The outcome a failure reason records: the host writes the refusal and how its routing ended. */
+    static String failureOutcome(String reason) {
+        if (reason == null) return OUTCOME_OTHER_FAILURE;
+        if (reason.startsWith("expired") || reason.endsWith("; EXPIRED")) return OUTCOME_EXPIRED;
+        if (!reason.contains("queue was full")) return OUTCOME_OTHER_FAILURE;
+        if (reason.endsWith("; EXHAUSTED")) return OUTCOME_EXHAUSTED;
+        if (reason.endsWith(")") || reason.endsWith("; NO_EXPLICIT_GUARD")) return OUTCOME_NO_ROUTE;
+        return OUTCOME_ROUTE_UNUSABLE;
+    }
+
+    /**
+     * Admission, refusal and rerouting per place, and one outcome per generated root. Reads only recorded events.
+     * A token is recorded arriving at a place when the place takes it from its queue (BUFFERED, stamped with the time
+     * it was queued) or refuses it (BUFFER_FULL). A send with no such record was lost on the way, or the token was
+     * still queued when the records were collected; either way it is reported, and the structural result is CHECK.
+     */
+    private void classifyAdmission(CanonicalWorkflowAnalysis analysis, int workflowBase, Map<Integer, Integer> parentByChild) {
+        // root -> place -> {arrivals, generatedThere, reroutedHere, exitedHere}
+        Map<Integer, Map<String, int[]>> traffic = new HashMap<>();
+        Map<Integer, String> lastFailure = new HashMap<>();
+        Set<Integer> reroutedRoots = new HashSet<>();
+        Set<String> knownPlaces = new HashSet<>();
+        Map<String, Set<Integer>> droppedTokens = new HashMap<>();
+        List<String[]> exits = new ArrayList<>();
+        boolean arrivalsRecorded = false;
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(
+                 "SELECT DISTINCT tokenId, timestamp, eventType, fromPlace, toPlace, placeName, bufferSize, detail "
+                 + "FROM CONSOLIDATED_TRANSITION_FIRINGS WHERE workflowBase = ? AND eventType IN "
+                 + "('GENERATED', 'BUFFERED', 'BUFFER_FULL', 'REROUTED', 'EXIT', 'ENTER', 'FAILED') ORDER BY timestamp")) {
+            pstmt.setInt(1, workflowBase);
+            ResultSet rs = pstmt.executeQuery();
+            while (rs.next()) {
+                int token = rs.getInt("tokenId");
+                int root = resolveRootToken(token, parentByChild);
+                String type = rs.getString("eventType");
+                String place = rs.getString("placeName");
+                String to = rs.getString("toPlace");
+                switch (type) {
+                    case "GENERATED":
+                        if (to == null) break;
+                        knownPlaces.add(to);
+                        int[] first = traffic.computeIfAbsent(root, k -> new HashMap<>()).computeIfAbsent(to, k -> new int[4]);
+                        if (first[1] == 0) { first[1] = 1; place(analysis, to).firstArrivals++; }
+                        break;
+                    case "BUFFERED":
+                    case "BUFFER_FULL":
+                        if (place == null) break;
+                        arrivalsRecorded = true;
+                        knownPlaces.add(place);
+                        traffic.computeIfAbsent(root, k -> new HashMap<>()).computeIfAbsent(place, k -> new int[4])[0]++;
+                        PlaceAdmission at = place(analysis, place);
+                        int waiting = rs.getInt("bufferSize");
+                        if ("BUFFERED".equals(type)) {
+                            // Recorded as the place takes it: bufferSize is what still waits behind it.
+                            if (waiting >= 0) at.peakQueue = Math.max(at.peakQueue, waiting + 1);
+                        } else {
+                            at.refused++;
+                            if (waiting >= 0) at.peakQueue = Math.max(at.peakQueue, waiting);
+                            java.util.regex.Matcher m = RECORDED_CAPACITY.matcher(String.valueOf(rs.getString("detail")));
+                            if (m.find()) at.capacity = Math.max(at.capacity, Integer.parseInt(m.group(1)));
+                        }
+                        break;
+                    case "REROUTED":
+                        String from = place != null ? place : rs.getString("fromPlace");
+                        if (from != null) place(analysis, from).reroutedOut++;
+                        if (to != null) traffic.computeIfAbsent(root, k -> new HashMap<>()).computeIfAbsent(to, k -> new int[4])[2]++;
+                        reroutedRoots.add(root);
+                        break;
+                    case "EXIT":
+                        if (to != null) exits.add(new String[] {Integer.toString(root), to});
+                        break;
+                    case "ENTER":
+                        if (place != null) { knownPlaces.add(place); place(analysis, place).entered++; }
+                        break;
+                    case "FAILED":
+                        String failedAt = rs.getString("fromPlace");
+                        if (failedAt != null) droppedTokens.computeIfAbsent(failedAt, k -> new HashSet<>()).add(token);
+                        String detail = rs.getString("detail");
+                        if (detail != null && !detail.isEmpty()) lastFailure.put(root, detail);
+                        break;
+                    default:
+                }
+            }
+        } catch (SQLException e) {
+            logger.warn("Admission analysis unavailable: " + e.getMessage());
+            return;
+        }
+        // An ordinary T_out send counts only when it names a place that recorded something in this run.
+        for (String[] exit : exits)
+            if (knownPlaces.contains(exit[1]))
+                traffic.computeIfAbsent(Integer.parseInt(exit[0]), k -> new HashMap<>()).computeIfAbsent(exit[1], k -> new int[4])[3]++;
+        for (Map.Entry<String, Set<Integer>> drop : droppedTokens.entrySet()) place(analysis, drop.getKey()).dropped = drop.getValue().size();
+
+        for (Map.Entry<Integer, Map<String, int[]>> family : traffic.entrySet()) {
+            int root = family.getKey();
+            for (Map.Entry<String, int[]> visit : family.getValue().entrySet()) {
+                int[] t = visit.getValue();
+                int laterArrivals = Math.max(0, t[0] - t[1]);
+                int rerouted = Math.min(t[2], laterArrivals);
+                PlaceAdmission at = place(analysis, visit.getKey());
+                at.reroutedIn += rerouted;
+                at.fromEarlierPlace += laterArrivals - rerouted;
+                // Without arrival records (older captures) a missing arrival proves nothing.
+                int missing = arrivalsRecorded ? Math.max(0, t[2] + t[3] - laterArrivals) : 0;
+                at.neverArrived += missing;
+                if (missing > 0 && analysis.incompleteRoots.contains(root)) analysis.lostRoots.add(root);
+            }
+        }
+
+        for (String label : new String[] {OUTCOME_COMPLETED, OUTCOME_COMPLETED_REROUTED, OUTCOME_NO_ROUTE, OUTCOME_EXHAUSTED,
+                OUTCOME_ROUTE_UNUSABLE, OUTCOME_EXPIRED, OUTCOME_OTHER_FAILURE, OUTCOME_LOST, OUTCOME_OPEN})
+            analysis.outcomes.put(label, 0);
+        for (int root : analysis.generatedRoots) {
+            String outcome;
+            if (analysis.completedRoots.contains(root))
+                outcome = reroutedRoots.contains(root) ? OUTCOME_COMPLETED_REROUTED : OUTCOME_COMPLETED;
+            else if (analysis.failedRoots.contains(root)) outcome = failureOutcome(lastFailure.get(root));
+            else if (analysis.lostRoots.contains(root)) outcome = OUTCOME_LOST;
+            else outcome = OUTCOME_OPEN;
+            analysis.outcomes.merge(outcome, 1, Integer::sum);
+        }
+        boolean refusals = analysis.admission.values().stream().anyMatch(p -> p.refused > 0 || p.reroutedOut > 0);
+        analysis.admissionActivity = refusals || !analysis.lostRoots.isEmpty();
+    }
+
+    private static PlaceAdmission place(CanonicalWorkflowAnalysis analysis, String place) {
+        return analysis.admission.computeIfAbsent(place, k -> new PlaceAdmission());
     }
     
     public static class WorkflowInstanceSummary {

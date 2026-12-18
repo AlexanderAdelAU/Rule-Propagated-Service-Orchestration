@@ -81,6 +81,26 @@
             <classpath refid="analysis.check.classpath"/>
         </java>
     </target>
+    <target name="check-admission-analysis" depends="jar" description="Check admission, refusal, reroute and lost-in-transit outcomes and the recorded queue capacity">
+        <delete dir="target/admission-analysis-check"/>
+        <mkdir dir="target/admission-analysis-check/classes"/>
+        <mkdir dir="target/admission-analysis-check/runtime"/>
+        <path id="admission.analysis.check.classpath">
+            <path refid="runtime.classpath"/>
+            <pathelement location="../btsn.common.Monitor/target/jar-runtime/btsn-monitor.jar"/>
+            <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>
+            <pathelement location="target/admission-analysis-check/classes"/>
+        </path>
+        <javac srcdir="../btsn.common.Monitor/tests" destdir="target/admission-analysis-check/classes"
+               includes="AdmissionOverflowAnalysisCheck.java" release="${java.release}" includeantruntime="false" encoding="UTF-8">
+            <classpath refid="admission.analysis.check.classpath"/>
+        </javac>
+        <java classname="org.btsn.derby.Analysis.AdmissionOverflowAnalysisCheck" fork="true" failonerror="true"
+              dir="target/admission-analysis-check/runtime" maxmemory="128m">
+            <classpath refid="admission.analysis.check.classpath"/>
+            <jvmarg value="-Djava.awt.headless=true"/>
+        </java>
+    </target>
     <target name="check-service-names" depends="jar" description="Check business labels without changing physical identities or measurements">
         <delete dir="target/service-names-check"/>
         <mkdir dir="target/service-names-check/classes"/>
