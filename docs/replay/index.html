@@ -696,7 +696,7 @@ CROSS-VERSION PRIORITY ANALYSIS
  INFO [main] (?:?) - Generated priority analysis report
 
 </script>
-<script src="replay.js?v=0a656baf"></script>
+<script src="replay.js?v=a354fcfc"></script>
 <script>
 "use strict";
 // ---------------- Player ----------------
@@ -911,11 +911,11 @@ function render() {
     if (!cur || s.s > cur.s) state.set(s.tok, s);
   }
   tokenLayer.textContent = "";
-  const buffers = {}, moving = [], expired = [], ended = {}, refused = {};
+  const buffers = {}, moving = [], expired = [], ended = {};
   for (const s of state.values()) {
     if (s.phase === PH.BUFFERED) (buffers[s.tIn] = buffers[s.tIn] || []).push(s);
     else if (s.phase === PH.AT_TERM) { const c = (ended[s.term] = ended[s.term] || {}); c[s.ver] = (c[s.ver] || 0) + 1; }
-    else if (s.phase === PH.REFUSED) (refused[s.tIn] = refused[s.tIn] || []).push(s);
+    else if (s.phase === PH.REFUSED) { /* cumulative counters represent recorded refusals below */ }
     else if (s.phase === PH.EXPIRED) { if (s.was !== PH.REFUSED) expired.push(s); }
     else { const p = positionOf(T, s, s.phase, progressOf(s, now)); if (p) moving.push({ ...p, s }); }
   }
@@ -946,32 +946,27 @@ function render() {
     const vers = Object.keys(ended[term]).sort(), perRow = 4;
     vers.forEach((v, i) => {
       const row = Math.floor(i / perRow), col = i % perRow, n = Math.min(perRow, vers.length - row * perRow);
-      const x = c.x + Math.round((col - (n - 1) / 2) * 32), y = c.y + e.height / 2 + 18 + row * 37;
+      const x = c.x + Math.round((col - (n - 1) / 2) * 32), y = outcomeMarkerY(e) + row * 37;
       drawDot(x, y, 12, VERSION_COLORS[v] || "#888", 0.16);
       text(tokenLayer, x, y + 20, String(ended[term][v]), { size: 11, bold: true, anchor: "middle", fill: "#2d2d2d" });
     });
   }
-  // Persistent terminal failures: one crossed marker and count at the recorded failure location.
-  const discarded = discardedCountsAt(R, now);
-  for (const [location, count] of discarded) {
-    const e = T.byId.get(location), c = T.center(location);
-    if (!e || !c) continue; // still included in the total below if no diagram element maps to this record
-    const x = c.x + (ended[location] ? 85 : 0), y = c.y + e.height / 2 + 18;
-    el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
-    el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
-    text(tokenLayer, x, y + 20, count + " discarded", {size:11,bold:true,anchor:"middle",fill:"#a33b35"});
-  }
-  // Admission refusals are transient, grouped outside the queue bar. Terminal discards are
-  // drawn only by the persistent marker at the recorded failure location above.
-  for (const [tIn, list] of Object.entries(refused)) {
-    const e = T.byId.get(tIn), c = T.center(tIn);
-    if (!e || !c) continue;
-    const x = c.x - e.width / 2 - 24, y = c.y - 12;
-    el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:"#d97706","stroke-width":1.8}, tokenLayer);
-    el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#d97706","stroke-width":1.8}, tokenLayer);
-    text(tokenLayer, x, y + 20, String(list.length), {size:11,bold:true,anchor:"middle",fill:"#d97706"});
-    if (list.some(picked)) ring(x, y, 11);
-  }
+  // Recorded outcome totals are kept below the labels and never treated as queued tokens.
+  const discarded = discardedCountsAt(R, now), refused = refusalCountsAt(R, now);
+  const drawOutcomes = (counts, color, suffix, failure) => {
+    for (const [id, count] of counts) {
+      const e = T.byId.get(id), c = T.center(id);
+      if (!e || !c) continue;
+      const x = c.x, y = outcomeMarkerY(e)
+        + (ended[id] ? 37 * Math.ceil(Object.keys(ended[id]).length / 4) : 0)
+        + (failure && refused.has(id) ? 37 : 0);
+      el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:color,"stroke-width":1.8}, tokenLayer);
+      el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:color,"stroke-width":1.8}, tokenLayer);
+      text(tokenLayer, x, y + 20, count + suffix, {size:11,bold:true,anchor:"middle",fill:color});
+    }
+  };
+  drawOutcomes(refused, "#b76b08", " refused", false);
+  drawOutcomes(discarded, "#a33b35", " discarded", true);
   const spread = spreadOverlapping(moving);
   spread.forEach((p, i) => {
     const s = moving[i].s;

@@ -18,13 +18,17 @@ public final class DiscardedReplayControlsCheck {
         String recorded = Files.readString(report);
         Map<String, Integer> expected = new TreeMap<>();
         Set<String> ids = new HashSet<>();
+        Map<String, Integer> expectedRefusals = new TreeMap<>();
         for (String line : recorded.split("\\R")) {
+            if (line.contains("EventType=BUFFER_FULL"))
+                expectedRefusals.merge(field(line, "TransitionId"), 1, Integer::sum);
             if (!line.contains("EventType=FAILED")) continue;
             String id = field(line, "Token"), location = field(line, "TransitionId");
             check(location.equals("T_out_P1") || location.equals("T_out_P2"), "Wrong recorded failure location: " + location);
             if (ids.add(id)) expected.merge(location, 1, Integer::sum);
         }
         check(ids.size() == 13, "Expected 13 failures, got " + expected);
+        check(expectedRefusals.equals(Map.of("T_in_P1",13,"T_in_P2",13)), "Expected 26 refusals: " + expectedRefusals);
         check(expected.size() == 2, "Expected failures at both T_out transitions");
         SwingUtilities.invokeAndWait(() -> {
             try {
@@ -33,29 +37,32 @@ public final class DiscardedReplayControlsCheck {
                 AnimationControlPanel panel = new AnimationControlPanel(canvas);
                 panel.loadAnalysisText(recorded);
                 TokenAnimator animator = panel.getAnimator();
-                check(canvas.displayedDiscardedCounts().isEmpty(), "Initial display not empty");
+                check(canvas.displayedDiscardedCounts().isEmpty() && canvas.displayedRefusalCounts().isEmpty(), "Initial display not empty");
                 long start = animator.getStartTime(), end = animator.getEndTime();
                 panel.setCurrentTime(start + (end - start) / 2);
                 check(canvas.displayedDiscardedCounts().equals(expected), "Discard counts lost mid-replay: " + canvas.displayedDiscardedCounts());
-                checkPaint(canvas, expected);
+                check(canvas.displayedRefusalCounts().equals(expectedRefusals), "Refusals lost mid-replay");
+                checkPaint(canvas, expected, expectedRefusals);
                 panel.setCurrentTime(end);
                 check(canvas.displayedDiscardedCounts().equals(expected), "End display lost discards: " + canvas.displayedDiscardedCounts());
-                checkPaint(canvas, expected);
+                check(canvas.displayedRefusalCounts().equals(expectedRefusals), "Refusals lost at end");
+                checkPaint(canvas, expected, expectedRefusals);
                 panel.resetAnimation();
-                check(canvas.displayedDiscardedCounts().isEmpty(), "Reset left stale discards");
+                check(canvas.displayedDiscardedCounts().isEmpty() && canvas.displayedRefusalCounts().isEmpty(), "Reset left stale outcomes");
                 panel.setCurrentTime(end);
                 check(canvas.displayedDiscardedCounts().equals(expected), "Seeking again did not restore discards");
-                // Several refusals at the same boundary must become one counted marker, excluding failures.
-                Map<String, TokenAnimState> states = new HashMap<>();
-                for (int i=0; i<9; i++) {
-                    TokenAnimState s = new TokenAnimState("t"+i, "v001");
-                    s.tInId="T_in_P1"; s.phase=i<8 ? Phase.REFUSED_AT_TIN : Phase.REFUSAL_FAILED;
-                    states.put(s.tokenId,s);
-                }
-                check(Canvas.refusedCounts(states).equals(Map.of("T_in_P1",8)), "Refusals not compact or failures counted twice");
+                check(canvas.displayedRefusalCounts().equals(expectedRefusals), "Seeking again did not restore refusals");
+                // Check both editor notations, including the two-line T_in caption.
+                boolean oldStyle = ProcessElement.isBarStyle();
+                try {
+                    ProcessElement.setBarStyle(true);
+                    checkPaint(canvas, expected, expectedRefusals);
+                    ProcessElement.setBarStyle(false);
+                    checkPaint(canvas, expected, expectedRefusals);
+                } finally { ProcessElement.setBarStyle(oldStyle); }
             } catch (Exception e) { throw new RuntimeException(e); }
         });
-        System.out.println("PASS: actual playback controls and painted persistent markers at both T_outs, exact counts " + expected + ", rewind and compact refusal grouping");
+        System.out.println("PASS: actual playback controls and painted persistent markers at both T_outs, exact counts " + expected + ", rewind and persistent refusal counts below captions");
         System.exit(0);
     }
 
@@ -65,26 +72,35 @@ public final class DiscardedReplayControlsCheck {
         return m.group(1);
     }
 
-    static void checkPaint(Canvas canvas, Map<String,Integer> expected) throws Exception {
+    static void checkPaint(Canvas canvas, Map<String,Integer> expected, Map<String,Integer> refused) throws Exception {
         BufferedImage image = new BufferedImage(canvas.getWidth(), canvas.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics(); canvas.paint(graphics); graphics.dispose();
         Field ox=Canvas.class.getDeclaredField("viewOriginX"), oy=Canvas.class.getDeclaredField("viewOriginY");
         ox.setAccessible(true); oy.setAccessible(true);
         double scale=canvas.getZoomScale();
-        for (String id:expected.keySet()) {
+        Map<String,Integer> all = new TreeMap<>(expected);
+        all.putAll(refused);
+        for (String id:all.keySet()) {
             ProcessElement element=canvas.findElementByIdOrLabel(id);
             Point center=canvas.getElementCenter(element);
             int x=ox.getInt(canvas)+(int)Math.round(center.x*scale);
-            int y=oy.getInt(canvas)+(int)Math.round((center.y+element.getHeight()/2+18)*scale);
-            check(redIn(image,x-10,y-10,x+10,y+10),"Missing painted crossed marker at "+id);
-            check(redIn(image,x-65,y+10,x+65,y+26),"Missing painted count beneath "+id);
+            Graphics2D metrics = image.createGraphics();
+            int captionBottom = element.replayCaptionBottom(metrics);
+            int markerY = Canvas.outcomeMarkerY(metrics, element);
+            metrics.dispose();
+            check(markerY - 7 > captionBottom, "Marker overlaps caption at "+id);
+            int y=oy.getInt(canvas)+(int)Math.round(markerY*scale);
+            boolean amber=refused.containsKey(id);
+            check(colorIn(image,x-10,y-10,x+10,y+10,amber),"Missing painted crossed marker at "+id);
+            check(colorIn(image,x-65,y+10,x+65,y+26,amber),"Missing painted count beneath "+id);
         }
     }
-    static boolean redIn(BufferedImage image,int x1,int y1,int x2,int y2) {
+    static boolean colorIn(BufferedImage image,int x1,int y1,int x2,int y2,boolean amber) {
         for(int y=Math.max(0,y1);y<Math.min(image.getHeight(),y2);y++)
             for(int x=Math.max(0,x1);x<Math.min(image.getWidth(),x2);x++){
                 Color c=new Color(image.getRGB(x,y));
-                if(c.getRed()>135 && c.getRed()<205 && c.getGreen()<100 && c.getBlue()<100 && c.getRed()-c.getGreen()>65) return true;
+                if (amber ? c.getRed()>145 && c.getRed()<220 && c.getGreen()>85 && c.getGreen()<150 && c.getBlue()<50
+                    : c.getRed()>135 && c.getRed()<205 && c.getGreen()<100 && c.getBlue()<100 && c.getRed()-c.getGreen()>65) return true;
             }
         return false;
     }

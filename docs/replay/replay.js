@@ -345,7 +345,10 @@ function buildTimeline(events, T) {
     const location = T.byId.has(e.transition) ? e.transition : e.place || "";
     discards.push({ t: e.t, token: e.token, location });
   }
-  return { segs, start, end, shownAt, realAt, cutoff, events, discards };
+  const refusalEvents = events.filter(e => e.type === "BUFFER_FULL").map(e => ({
+    t: e.t, location: T.isTIn(T.byId.get(e.transition)) ? e.transition : T.placeToTIn[e.place]
+  })).filter(e => e.location);
+  return { segs, start, end, shownAt, realAt, cutoff, events, discards, refusalEvents };
 }
 // Persistent terminal outcomes are not active tokens, queue entries, or new model elements.
 function discardedCountsAtRecordedTime(R, real) {
@@ -357,6 +360,22 @@ function discardedCountsAtRecordedTime(R, real) {
   return counts;
 }
 function discardedCountsAt(R, shown) { return discardedCountsAtRecordedTime(R, R.realAt(shown)); }
+function refusalCountsAtRecordedTime(R, real) {
+  const counts = new Map();
+  for (const e of R.refusalEvents) {
+    if (e.t > real) break;
+    counts.set(e.location, (counts.get(e.location) || 0) + 1);
+  }
+  return counts;
+}
+function refusalCountsAt(R, shown) { return refusalCountsAtRecordedTime(R, R.realAt(shown)); }
+function outcomeMarkerY(e) {
+  const rad = (e.rotation || 0) * Math.PI / 180;
+  const cy = e.y + Math.floor(e.height / 2);
+  const bottom = e.type === "PLACE" ? e.y + e.height : Math.floor(cy + e.height / 2 * Math.abs(Math.cos(rad)) + e.width / 2 * Math.abs(Math.sin(rad)));
+  // The browser's box notation has labels inside prefixed transitions and below other nodes.
+  return Math.max(bottom, e.y + e.height) + 31;
+}
 function progressOf(s, t) { return s.e <= s.s ? 1 : Math.max(0, Math.min(1, (t - s.s) / (s.e - s.s))); }
 
 // ---------------- Each workflow's recorded timing, for the timeline under the replay ----------------
@@ -434,7 +453,7 @@ function drawModel(svg, model, T) {
   // Bounds of everything drawn, with room for labels and badges.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
-  for (const e of els) { grow(e.x - 30, e.y - 30); grow(e.x + e.width + 30, e.y + e.height + 30); }
+  for (const e of els) { grow(e.x - 30, e.y - 30); grow(e.x + e.width + 30, Math.max(e.y + e.height + 30, outcomeMarkerY(e) + 30)); }
   // Arcs that run outside the elements (a loop back drawn below them) and their labels.
   for (const a of model.arrows || []) for (const w of a.waypoints || []) {
     grow(w.x - 10, w.y - 10); grow(w.x + 10, w.y + 10);

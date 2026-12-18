@@ -29,6 +29,13 @@ assert.deepEqual([...final.values()].sort((a,b)=>a-b),[6,7]);
 assert.deepEqual([...final.entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_out_P1",7],["T_out_P2",6]]);
 assert.ok([...final.keys()].every(id=>T.isTOut(T.byId.get(id))));
 assert.equal(discardedCountsAt(R,R.start).size,0,"rewind clears discards");
+assert.deepEqual([...refusalCountsAt(R,R.end).entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_in_P1",13],["T_in_P2",13]]);
+assert.deepEqual([...refusalCountsAt(R,(R.start+R.end)/2).entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_in_P1",13],["T_in_P2",13]]);
+assert.equal(refusalCountsAt(R,R.start).size,0,"rewind clears refusals");
+for (const id of ["T_in_P1","T_out_P1","End_1","T_in_P2","T_out_P2","End_2"]) {
+  const e=T.byId.get(id);
+  if(e) assert.ok(outcomeMarkerY(e)-7>e.y+e.height+14,"marker must clear caption");
+}
 const f=events.find(e=>e.type==="FAILED");
 const before=discardedCountsAtRecordedTime(R,f.t-1);
 assert.equal(before.size,0,"refusals do not count as terminal failures");

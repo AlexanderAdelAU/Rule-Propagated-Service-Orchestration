@@ -86,6 +86,7 @@ public class TokenAnimator {
     private List<MarkingEvent> events = new ArrayList<>();
     // Terminal failures only, unique by token within the recorded run. Not active animation segments.
     private final List<MarkingEvent> discardedEvents = new ArrayList<>();
+    private final List<MarkingEvent> refusalEvents = new ArrayList<>();
     private List<AnimationSegment> segments = new ArrayList<>();
     private long startTime = Long.MAX_VALUE;
     private long endTime = Long.MIN_VALUE;
@@ -503,9 +504,12 @@ public class TokenAnimator {
         // Sort events by timestamp
         Collections.sort(events);
         discardedEvents.clear();
+        refusalEvents.clear();
         Set<String> discardedIds = new HashSet<>();
-        for (MarkingEvent e : events)
+        for (MarkingEvent e : events) {
             if (e.isFailed() && discardedIds.add(e.tokenId)) discardedEvents.add(e);
+            if (e.isBufferFull()) refusalEvents.add(e);
+        }
         
         // Generate animation segments from events
         generateSegments();
@@ -3118,9 +3122,21 @@ public class TokenAnimator {
         return counts;
     }
 
+    // Count admission events, not unique tokens: a customer can be refused by both barbers.
+    Map<String, Integer> refusalCountsAtRecordedTime(long real) {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (MarkingEvent e : refusalEvents) {
+            if (e.timestamp > real) break;
+            String location = tInIds.contains(e.transitionId) ? e.transitionId : placeToTIn.get(e.placeId);
+            if (location != null) counts.merge(location, 1, Integer::sum);
+        }
+        return counts;
+    }
+
     public AnimationSnapshot getAnimationSnapshotAt(long time) {
         // Preserve the same queue extraction the desktop playback controls previously used.
-        return new AnimationSnapshot(getTokenStatesAt(time), getBufferStatesAt(time), getDiscardedCountsAt(time));
+        return new AnimationSnapshot(getTokenStatesAt(time), getBufferStatesAt(time), getDiscardedCountsAt(time),
+            refusalCountsAtRecordedTime(realTimeAt(time)));
     }
 
     // ==================== Utility Methods ====================
@@ -3269,6 +3285,8 @@ public class TokenAnimator {
     }
     
     public void clear() {
+        discardedEvents.clear();
+        refusalEvents.clear();
         events.clear();
         segments.clear();
         startTime = Long.MAX_VALUE;

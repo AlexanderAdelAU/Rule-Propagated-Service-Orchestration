@@ -52,6 +52,14 @@ public final class ReplayPageStates {
                                 .append(count.getValue()).append('\n');
                     }
                     Files.writeString(out.resolve(run[0] + ".discarded.tsv"), outcomes.toString());
+                    StringBuilder refusals = new StringBuilder();
+                    for (int k = 0; k <= 50; k++) {
+                        long real = first + (last - first) * k / 50;
+                        for (Map.Entry<String, Integer> count : animator.refusalCountsAtRecordedTime(real).entrySet())
+                            refusals.append(k).append('\t').append(label(canvas, count.getKey())).append('\t')
+                                .append(count.getValue()).append('\n');
+                    }
+                    Files.writeString(out.resolve(run[0] + ".refused.tsv"), refusals.toString());
                     if (run[0].equals("dual_sleeping_barber")) {
                         Map<String, Integer> finalCounts = animator.getAnimationSnapshotAt(animator.getEndTime()).discardedCounts;
                         if (finalCounts.values().stream().mapToInt(Integer::intValue).sum() != 13

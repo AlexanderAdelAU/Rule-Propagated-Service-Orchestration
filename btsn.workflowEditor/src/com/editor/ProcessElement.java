@@ -328,6 +328,25 @@ public class ProcessElement {
      * Bar style: a filled bar along the element's long axis (rotated with it), and below it the element's name and,
      * for a transition, its role. An event generator is a green bar.
      */
+    int replayCaptionBottom(Graphics2D g2) {
+        if (type == Type.PLACE) {
+            FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 12));
+            int linesHeight = labelMaxWidth <= 0 ? fm.getHeight() : TextWrapper.wrap(label, fm, labelMaxWidth).totalHeight;
+            return y + height + 3 + linesHeight;
+        }
+        double rad = Math.toRadians(rotationAngle);
+        int bottom = (int) (y + height / 2 + height / 2.0 * Math.abs(Math.cos(rad))
+                + (barStyle ? getDrawWidth() : width) / 2.0 * Math.abs(Math.sin(rad)));
+        if (barStyle) {
+            FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 10));
+            return bottom + 4 + barCaption().size() * fm.getHeight();
+        }
+        if (type == Type.TRANSITION && label.matches("^(T_out|T_in|T)_.+")) return bottom;
+        FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 12));
+        int linesHeight = labelMaxWidth <= 0 ? fm.getHeight() : TextWrapper.wrap(label, fm, labelMaxWidth).totalHeight;
+        return bottom + 3 + linesHeight;
+    }
+
     private void drawBar(Graphics2D g2, boolean selected) {
         int cx = x + width / 2;
         int cy = y + height / 2;

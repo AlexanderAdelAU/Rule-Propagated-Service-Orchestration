@@ -115,6 +115,7 @@ public class Canvas extends JPanel {
     // Accumulated terminated tokens: Terminate node label -> list of token states
     private Map<String, List<TokenAnimState>> terminatedTokenStates = new HashMap<>();
     private Map<String, Integer> discardedCounts = java.util.Collections.emptyMap();
+    private Map<String, Integer> refusalCounts = java.util.Collections.emptyMap();
     
     // Zoom support
     private double zoomScale = 1.0;
@@ -1983,7 +1984,7 @@ public class Canvas extends JPanel {
         }
         
         // Draw animated tokens on top of everything
-        if (!animatedTokenStates.isEmpty() || !discardedCounts.isEmpty()) {
+        if (!animatedTokenStates.isEmpty() || !discardedCounts.isEmpty() || !refusalCounts.isEmpty()) {
             drawAnimatedTokens(g2);
         }
         g2.dispose();
@@ -2033,30 +2034,36 @@ public class Canvas extends JPanel {
         }
     }
 
-    // Temporary admission refusals are not discarded tokens. One amber marker per T_in, outside
-    // the queue bar; a terminal FAILED is represented only by the persistent marker at its recorded location.
-    static Map<String, Integer> refusedCounts(Map<String, TokenAnimState> states) {
-        Map<String, Integer> counts = new java.util.TreeMap<>();
-        for (TokenAnimState state : states.values())
-            if (state.phase == Phase.REFUSED_AT_TIN && state.tInId != null) counts.merge(state.tInId, 1, Integer::sum);
-        return counts;
+    // Cumulative admission refusals are separate from final discards. Both are recorded outcomes,
+    // not active tokens, and remain visible until playback is rewound.
+    private void drawRefusedTokens(Graphics2D g2) {
+        drawOutcomeCounts(g2, refusalCounts, new Color(0xb76b08), " refused", false);
     }
 
-    private void drawRefusedTokens(Graphics2D g2) {
+    static int outcomeMarkerY(Graphics2D g2, ProcessElement element) {
+        return element.replayCaptionBottom(g2) + 13;
+    }
+
+    private void drawOutcomeCounts(Graphics2D g2, Map<String, Integer> counts, Color color, String suffix, boolean discarded) {
         Graphics2D marker = (Graphics2D) g2.create();
         try {
-            marker.setColor(new Color(0xd97706));
-            marker.setStroke(new BasicStroke(1.8f));
             marker.setFont(new Font("SansSerif", Font.BOLD, 11));
-            for (Map.Entry<String, Integer> entry : refusedCounts(animatedTokenStates).entrySet()) {
+            marker.setStroke(new BasicStroke(1.8f));
+            marker.setColor(color);
+            for (Map.Entry<String, Integer> entry : counts.entrySet()) {
                 ProcessElement element = findElementByIdOrLabel(entry.getKey());
                 if (element == null) continue;
-                Point c = getElementCenter(element);
-                int x = c.x - element.getWidth() / 2 - 24, y = c.y - 12;
+                Point center = getElementCenter(element);
+                int x = center.x, y = outcomeMarkerY(marker, element);
+                // Rare combined outcomes at the same node: place them on separate rows.
+                List<TokenAnimState> completed = terminatedTokenStates.get(entry.getKey());
+                if (completed != null && !completed.isEmpty())
+                    y += 37 * ((terminatedCountsByVersion(completed).size() + 3) / 4);
+                if (discarded && refusalCounts.containsKey(entry.getKey())) y += 37;
                 marker.drawOval(x - 7, y - 7, 14, 14);
                 marker.drawLine(x - 4, y - 4, x + 4, y + 4);
                 marker.drawLine(x - 4, y + 4, x + 4, y - 4);
-                String label = String.valueOf(entry.getValue());
+                String label = entry.getValue() + suffix;
                 marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
             }
         } finally { marker.dispose(); }
@@ -2203,25 +2210,7 @@ public class Canvas extends JPanel {
      */
     // Terminal outcomes are accumulated outside the active token/queue state.
     private void drawDiscardedTokens(Graphics2D g2) {
-        Graphics2D marker = (Graphics2D) g2.create();
-        try {
-            marker.setFont(new Font("SansSerif", Font.BOLD, 11));
-            marker.setStroke(new BasicStroke(1.8f));
-            marker.setColor(new Color(0xA33B35));
-            for (Map.Entry<String, Integer> entry : discardedCounts.entrySet()) {
-                ProcessElement element = findElementByIdOrLabel(entry.getKey());
-                if (element == null) continue;
-                Point center = getElementCenter(element);
-                int x = center.x, y = center.y + element.getHeight() / 2 + 18;
-                // When the same transition also terminates successful tokens, keep the symbols apart.
-                if (terminatedTokenStates.containsKey(entry.getKey())) x += 85;
-                marker.drawOval(x - 7, y - 7, 14, 14);
-                marker.drawLine(x - 4, y - 4, x + 4, y + 4);
-                marker.drawLine(x - 4, y + 4, x + 4, y - 4);
-                String label = entry.getValue() + " discarded";
-                marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
-            }
-        } finally { marker.dispose(); }
+        drawOutcomeCounts(g2, discardedCounts, new Color(0xA33B35), " discarded", true);
     }
 
     private void drawTerminatedTokens(Graphics2D g2) {
@@ -2245,7 +2234,7 @@ public class Canvas extends JPanel {
                 if (terminateNode == null) continue;
 
                 Point center = getElementCenter(terminateNode);
-                int markerY = center.y + terminateNode.getHeight() / 2 + 18;
+                int markerY = outcomeMarkerY(g2, terminateNode);
                 int index = 0;
                 for (Map.Entry<String, Integer> count : counts.entrySet()) {
                     int row = index / maxPerRow;
@@ -2713,6 +2702,7 @@ public class Canvas extends JPanel {
         this.animatedTokenStates = states != null ? states : new HashMap<>();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         repaint();
     }
     
@@ -2736,6 +2726,7 @@ public class Canvas extends JPanel {
         this.tokenColors = colors != null ? colors : new HashMap<>();
         this.tInBufferStates = bufferStates != null ? bufferStates : new HashMap<>();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         
         // Accumulate terminated tokens by terminate node
         this.terminatedTokenStates.clear();
@@ -2763,6 +2754,10 @@ public class Canvas extends JPanel {
         return new java.util.TreeMap<>(discardedCounts);
     }
 
+    Map<String, Integer> displayedRefusalCounts() {
+        return new java.util.TreeMap<>(refusalCounts);
+    }
+
     public void setAnimationSnapshot(AnimationSnapshot snapshot, Map<String, Color> colors) {
         if (snapshot == null) {
             clearAnimatedTokens();
@@ -2770,6 +2765,7 @@ public class Canvas extends JPanel {
         }
         setAnimationState(snapshot.tokenStates, colors, snapshot.bufferStates);
         this.discardedCounts = snapshot.discardedCounts;
+        this.refusalCounts = snapshot.refusalCounts;
         repaint();
     }
     
@@ -2780,6 +2776,7 @@ public class Canvas extends JPanel {
         // Convert to new format - just put tokens at places
         this.animatedTokenStates.clear();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         repaint();
     }
@@ -2793,6 +2790,7 @@ public class Canvas extends JPanel {
         this.tInBufferStates.clear();
         this.terminatedTokenStates.clear();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         repaint();
     }
     

@@ -13,8 +13,8 @@ const MIN_AGREEMENT = 0.95;
 // The page's replay logic (replay.js, shared by the replay page and the examples page).
 const logic = fs.readFileSync(path.join(root, "docs/replay/replay.js"), "utf8");
 const page = vm.createContext({ Math, Number, String, Array, Map, Set, Object, isFinite, Infinity });
-vm.runInContext(logic + "\nthis.api = { buildTopology, parseEvents, buildTimeline, PH, discardedCountsAtRecordedTime };", page);
-const { buildTopology, parseEvents, buildTimeline, PH, discardedCountsAtRecordedTime } = page.api;
+vm.runInContext(logic + "\nthis.api = { buildTopology, parseEvents, buildTimeline, PH, discardedCountsAtRecordedTime, refusalCountsAtRecordedTime };", page);
+const { buildTopology, parseEvents, buildTimeline, PH, discardedCountsAtRecordedTime, refusalCountsAtRecordedTime } = page.api;
 
 // Both pages load replay.js?v=<the first 8 hex digits of its SHA-256>, so a browser holding an older replay.js
 // fetches the new one whenever it changes, rather than running a new page with an old script.
@@ -79,6 +79,20 @@ for (const [name, modelPath, runPath] of runs) {
     if (actual.size !== expected.size || [...expected].some(([id,n]) => actual.get(id) !== n)) {
       throw new Error(name + ": discarded counts disagree at moment " + k + ": " + JSON.stringify([...actual]) + " vs " + JSON.stringify([...expected]));
     }
+  }
+  const editorRefused = new Map();
+  for (const line of fs.readFileSync(path.join(statesDir, name + ".refused.tsv"), "utf8").split("\n")) {
+    if (!line) continue;
+    const [k, location, count] = line.split("\t");
+    if (!editorRefused.has(+k)) editorRefused.set(+k, new Map());
+    editorRefused.get(+k).set(location, +count);
+  }
+  for (let k = 0; k <= 50; k++) {
+    const real = first + Math.floor((last-first)*k/50);
+    const expected = editorRefused.get(k) || new Map();
+    const actual = new Map([...refusalCountsAtRecordedTime(R,real)].map(([id,n]) => [label(id),n]));
+    if (actual.size !== expected.size || [...expected].some(([id,n]) => actual.get(id) !== n))
+      throw new Error(name + ": refusal counts disagree at moment " + k);
   }
   let same = 0, all = 0;
   for (let k = 1; k < 50; k++) {
