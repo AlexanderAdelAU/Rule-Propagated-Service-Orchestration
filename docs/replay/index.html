@@ -696,7 +696,7 @@ CROSS-VERSION PRIORITY ANALYSIS
  INFO [main] (?:?) - Generated priority analysis report
 
 </script>
-<script src="replay.js?v=11fc6c3d"></script>
+<script src="replay.js?v=dual-barber-1"></script>
 <script>
 "use strict";
 // ---------------- Player ----------------
@@ -738,12 +738,14 @@ function load(modelJson, runText, nodes, names) {
   R.visits = events.filter(e => e.type === "ENTER" || e.type === "JOIN_SURVIVOR").map(e => ({ place: e.place, at: R.shownAt(e.t) }));
   // Tokens that failed at a place (a service that failed or timed out, or a lifetime that ran out), when they failed.
   R.failures = R.events.filter(e => e.type === "FAILED").map(e => R.shownAt(e.t));
+  R.refusals = R.events.filter(e => e.type === "BUFFER_FULL").map(e => R.shownAt(e.t));
+  R.reroutes = R.events.filter(e => e.type === "REROUTED").map(e => R.shownAt(e.t));
   // Each visit as recorded: from its ENTER until the place's service returns (the first FORK or EXIT at
   // that place after it). Drawn on the replay's clock, so visits overlap exactly when they overlapped in the run.
   R.spans = [];
   events.forEach((e, i) => {
     if (e.type !== "ENTER" && e.type !== "JOIN_SURVIVOR") return;
-    const end = events.slice(i + 1).find(f => f.place === e.place && (f.type === "FORK" || f.type === "EXIT" || f.type === "TERMINATE" || f.type === "FAILED"));
+    const end = events.slice(i + 1).find(f => f.place === e.place && (!R.refusals.length || f.token === e.token) && (f.type === "FORK" || f.type === "EXIT" || f.type === "TERMINATE" || f.type === "FAILED"));
     if (end) R.spans.push({ place: e.place, s: R.shownAt(e.t), e: R.shownAt(end.t) });
   });
   ui.sources.innerHTML = "";
@@ -949,7 +951,14 @@ function render() {
     });
   }
   const spread = spreadOverlapping(moving);
-  spread.forEach((p, i) => { drawDot(p.x, p.y, 12, VERSION_COLORS[moving[i].s.ver] || "#888", 0.16); if (picked(moving[i].s)) ring(p.x, p.y, 11); });
+  spread.forEach((p, i) => {
+    const s = moving[i].s;
+    if (s.phase === PH.REFUSED) {
+      el("circle", {cx:p.x,cy:p.y,r:7,fill:"none",stroke:"#d97706","stroke-width":2}, tokenLayer);
+      el("path", {d:`M ${p.x-4} ${p.y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#d97706","stroke-width":1.5}, tokenLayer);
+    } else drawDot(p.x, p.y, 12, VERSION_COLORS[s.ver] || "#888", 0.16);
+    if (picked(s)) ring(p.x, p.y, 11);
+  });
   // A fork whose lifetime ran out: a grey ring that fades where it went out.
   for (const s of expired) {
     const p = s.was === PH.BUFFERED ? T.center(s.tIn) : positionOf(T, s, s.was, s.frozen);
@@ -967,6 +976,11 @@ function render() {
     b.textContent = counts[p.id] || 0;
     s.append((p.label || p.id) + " ", b);
     ui.meals.appendChild(s);
+  }
+  for (const [label, times] of [["Buffer refusals: ", R.refusals], ["Reroutes: ", R.reroutes]]) {
+    if (!times.length) continue;
+    const s = document.createElement("span"), b = document.createElement("b");
+    b.textContent = times.filter(t => t <= now).length; s.append(label, b); ui.meals.appendChild(s);
   }
   // Failed so far, in a run where tokens failed.
   if (R.failures.length) {

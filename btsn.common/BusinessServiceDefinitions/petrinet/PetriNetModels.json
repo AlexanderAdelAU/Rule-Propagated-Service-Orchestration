@@ -27,6 +27,18 @@
       "returnAttribute": "decision",
       "resultType": "boolean",
       "status": "active"
+    },
+    {
+      "service": "HaircutService",
+      "implementationClass": "org.btsn.services.HaircutService",
+      "operation": "processToken",
+      "inputs": [
+        "data"
+      ],
+      "returnAttribute": "decision",
+      "resultType": "boolean",
+      "description": "A two-second haircut; no orchestration logic.",
+      "status": "active"
     }
   ]
 }

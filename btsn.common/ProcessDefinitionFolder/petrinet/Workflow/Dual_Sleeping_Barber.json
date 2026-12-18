@@ -1,0 +1,232 @@
+{
+  "serviceDeployment": "ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json",
+  "processType": "PetriNet",
+  "elements": [
+    {
+      "id": "EVENT_GENERATOR",
+      "type": "EVENT_GENERATOR",
+      "x": 68,
+      "y": 270,
+      "width": 24,
+      "height": 60,
+      "label": "EVENT_GENERATOR",
+      "rotation": 0,
+      "generator_rate": "1000",
+      "token_version": "v001",
+      "arrival_mode": "random"
+    },
+    {
+      "id": "T_in_P1",
+      "type": "TRANSITION",
+      "x": 248,
+      "y": 130,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P1",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "3"
+    },
+    {
+      "id": "P1",
+      "type": "PLACE",
+      "x": 435,
+      "y": 135,
+      "width": 50,
+      "height": 50,
+      "label": "P1",
+      "service": "HaircutService",
+      "serviceInstance": "P1",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "token",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T_out_P1",
+      "type": "TRANSITION",
+      "x": 648,
+      "y": 130,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P1",
+      "rotation": 0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "End_1",
+      "type": "TRANSITION",
+      "x": 888,
+      "y": 130,
+      "width": 24,
+      "height": 60,
+      "label": "End_1",
+      "rotation": 0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    },
+    {
+      "id": "T_in_P2",
+      "type": "TRANSITION",
+      "x": 248,
+      "y": 410,
+      "width": 24,
+      "height": 60,
+      "label": "T_in_P2",
+      "rotation": 0,
+      "node_type": "EdgeNode",
+      "node_value": "EDGE_NODE",
+      "transition_type": "T_in",
+      "buffer": "3"
+    },
+    {
+      "id": "P2",
+      "type": "PLACE",
+      "x": 435,
+      "y": 415,
+      "width": 50,
+      "height": 50,
+      "label": "P2",
+      "service": "HaircutService",
+      "serviceInstance": "P2",
+      "operations": [
+        {
+          "name": "processToken",
+          "returnAttribute": "token",
+          "arguments": [
+            {
+              "name": "token",
+              "type": "String",
+              "value": "String",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T_out_P2",
+      "type": "TRANSITION",
+      "x": 648,
+      "y": 410,
+      "width": 24,
+      "height": 60,
+      "label": "T_out_P2",
+      "rotation": 0,
+      "node_type": "GatewayNode",
+      "node_value": "GATEWAY_NODE",
+      "transition_type": "T_out"
+    },
+    {
+      "id": "End_2",
+      "type": "TRANSITION",
+      "x": 888,
+      "y": 410,
+      "width": 24,
+      "height": 60,
+      "label": "End_2",
+      "rotation": 0,
+      "node_type": "TerminateNode",
+      "node_value": "TERMINATE_NODE",
+      "transition_type": "Other"
+    }
+  ],
+  "arrows": [
+    {
+      "source": "EVENT_GENERATOR",
+      "target": "T_in_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "EVENT_GENERATOR",
+      "target": "T_in_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P1",
+      "target": "P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P1",
+      "target": "T_out_P1",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "End_1",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_in_P2",
+      "target": "P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "P2",
+      "target": "T_out_P2",
+      "label": "",
+      "guardCondition": "",
+      "decision_value": "",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "End_2",
+      "label": "true",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "true",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P1",
+      "target": "T_in_P2",
+      "label": "BUFFER_FULL",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "BUFFER_FULL",
+      "endpoint": ""
+    },
+    {
+      "source": "T_out_P2",
+      "target": "T_in_P1",
+      "label": "BUFFER_FULL",
+      "guardCondition": "DECISION_EQUAL_TO",
+      "decision_value": "BUFFER_FULL",
+      "endpoint": ""
+    }
+  ],
+  "textElements": []
+}

@@ -1,0 +1,179 @@
+# Recorded live random-arrival acceptance run, 18 December 2026.
+# Source: https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/actions/runs/50261710935/job/155021763774
+# Tested commit: 044a1afae92b851fd1a2d287bb0c7a32726d9bf0
+# Analyzer report and marking evolution copied from the original job log without changing event timestamps or identities.
+
+Analyzing ALL 1 workflow bases: [1000000]
+
+================================================================================
+WORKFLOW BASE: 1000000 (v001)
+================================================================================
+ INFO [main] (?:?) - Canonical reconstruction: generated=22, completed=9, monitorAck=0, forks=0, joins=0, orphanChildren=0
+ INFO [main] (?:?) - Fork/Join analysis: 0 forks, 0 joined fork families
+ INFO [main] (?:?) - Place ENTER/EXIT pairing check: all ENTER events paired
+ INFO [main] (?:?) - Place P1_Place statistics: 5 paired logical visits, avg=2155.0ms
+ INFO [main] (?:?) - Place P2_Place statistics: 4 paired logical visits, avg=2078.0ms
+ INFO [main] (?:?) - Capacity verification for P1_Place: max marking=1, capacity=50 - PASS
+ INFO [main] (?:?) - Capacity verification for P2_Place: max marking=1, capacity=50 - PASS
+ INFO [main] (?:?) - Retrieved 9 logical place paths for workflowBase=1000000
+=== PETRI NET ANALYSIS REPORT ===
+Workflow Base: 1000000
+
+1. CANONICAL WORKFLOW RECONSTRUCTION
+   Generated workflows:       22
+   Completed workflows:       9
+   Failed workflows:          13
+     7 failed at HaircutService (P1_Place): dropped: the place's queue was full (capacity 3); EXHAUSTED
+     6 failed at HaircutService (P2_Place): dropped: the place's queue was full (capacity 3); EXHAUSTED
+   Monitor handoffs:          0
+   Monitor acknowledgements:  0
+   Business terminations:     9
+   Fork families:             0
+   Fork children:             0
+   Observed join sites:        0
+   Orphan fork children:      0
+   Unassigned place visits:   0
+   Join-family violations:    0
+   Roots without business termination: 0
+   Structural result:         [OK]
+
+INFRASTRUCTURE ROUTING OUTCOMES (not Place executions)
+   BUFFER_FULL: 26
+   REROUTED: 13
+
+2. LOGICAL PLACE EXECUTIONS
+   HaircutService (P1_Place): 5 executions
+   HaircutService (P2_Place): 4 executions
+
+3. FORK/JOIN DETAIL
+   Forks detected (legacy cross-check): 0
+   Joined fork families (legacy cross-check): 0
+
+4. INSTRUMENTATION CONSISTENCY
+   Unpaired place ENTER events: 0
+
+5. PLACE RESIDENCE SAMPLES
+   Service/place: HaircutService (P1_Place)
+     Logical executions: 5
+     Paired timing samples: 5
+     Avg residence: 2155.0ms
+     Min/Max: 2019/2683ms
+   Service/place: HaircutService (P2_Place)
+     Logical executions: 4
+     Paired timing samples: 4
+     Avg residence: 2078.0ms
+     Min/Max: 2022/2212ms
+
+6. CAPACITY VERIFICATION
+   HaircutService (P1_Place): [OK] BOUNDED
+   HaircutService (P2_Place): [OK] BOUNDED
+
+7. DATA QUALITY
+   Reconstructed place paths: 9
+   [OK] All paired residence times are non-negative
+   NOTE: temporal distributions and canonical throughput are reported in Stage 2.
+
+=== END REPORT ===
+
+=== MARKING EVOLUTION ===
+Time=1797584405596 Token=1000000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406586 Token=1010000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406587 Token=1020000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406588 Token=1030000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406592 Token=1040000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406593 Token=1050000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406594 Token=1060000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406598 Token=1070000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406601 Token=1080000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406607 Token=1090000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406608 Token=1100000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406612 Token=1110000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406613 Token=1120000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406614 Token=1130000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406618 Token=1140000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406619 Token=1150000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406620 Token=1160000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406623 Token=1170000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406624 Token=1180000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406625 Token=1190000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406629 Token=1200000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584430585 Token=1210000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=EVENT_GENERATOR EventType=GENERATED
+Time=1797584406630 Token=1010000 Place=P1_Place Marking=1 Buffer=2 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1797584406662 Token=1090000 Place=P1_Place Marking=1 Buffer=1 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1797584406715 Token=1110000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1797584406740 Token=1120000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584406742 Token=1010000 Place=P1_Place Marking=1 Buffer=2 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1797584406800 Token=1060000 Place=P1_Place Marking=1 Buffer=2 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1797584406900 Token=1130000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584406943 Token=1040000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407075 Token=1030000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407373 Token=1120000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407447 Token=1140000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407455 Token=1030000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407493 Token=1040000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407494 Token=1160000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407544 Token=1170000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407554 Token=1130000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407607 Token=1100000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407609 Token=1170000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407633 Token=1050000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407642 Token=1160000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407702 Token=1070000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407705 Token=1140000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407742 Token=1200000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407756 Token=1070000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407763 Token=1050000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407779 Token=1190000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407786 Token=1180000 Place=P1_Place Marking=1 Buffer=3 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407791 Token=1100000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407804 Token=1180000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407811 Token=1190000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584407823 Token=1200000 Place=P1_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P1 EventType=FAILED
+Time=1797584409425 Token=1010000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=true
+Time=1797584409438 Token=1060000 Place=P1_Place Marking=1 Buffer=2 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1797584411463 Token=1060000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=true
+Time=1797584411468 Token=1090000 Place=P1_Place Marking=1 Buffer=1 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1797584413492 Token=1090000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=true
+Time=1797584413500 Token=1110000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1797584415519 Token=1110000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=true
+Time=1797584430592 Token=1210000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1797584430595 Token=1210000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1797584432621 Token=1210000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=true
+Time=1797584405631 Token=1000000 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1797584405643 Token=1000000 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1797584406605 Token=1020000 Place=P2_Place Marking=1 Buffer=2 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1797584406629 Token=1080000 Place=P2_Place Marking=1 Buffer=1 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1797584406670 Token=1150000 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1797584406694 Token=1170000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584406713 Token=1070000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584406771 Token=1050000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584406958 Token=1100000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407042 Token=1170000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407173 Token=1180000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407181 Token=1100000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407205 Token=1190000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407210 Token=1050000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407249 Token=1070000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407251 Token=1200000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407278 Token=1200000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407306 Token=1190000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407326 Token=1180000 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=REROUTED Arc=BUFFER_FULL
+Time=1797584407440 Token=1120000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407463 Token=1120000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407480 Token=1030000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407505 Token=1030000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407535 Token=1040000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407570 Token=1040000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407589 Token=1130000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407611 Token=1130000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407672 Token=1160000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407714 Token=1160000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407738 Token=1140000 Place=P2_Place Marking=1 Buffer=3 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFER_FULL Arc=BUFFER_FULL
+Time=1797584407770 Token=1140000 Place=P2_Place Marking=0 Buffer=0 ToPlace=FAILED TransitionId=T_out_P2 EventType=FAILED
+Time=1797584407855 Token=1000000 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=true
+Time=1797584407879 Token=1020000 Place=P2_Place Marking=1 Buffer=2 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1797584409932 Token=1020000 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=true
+Time=1797584409938 Token=1080000 Place=P2_Place Marking=1 Buffer=1 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1797584411964 Token=1080000 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=true
+Time=1797584411968 Token=1150000 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1797584413990 Token=1150000 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=true

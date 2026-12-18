@@ -172,6 +172,18 @@
       }
     },
     {
+      "id": "dual_sleeping_barber",
+      "category": "petrinet",
+      "title": "Dual Sleeping Barber",
+      "description": "Two independent hosts, each with a three-customer waiting queue. Random initial arrivals and explicit BUFFER_FULL guards route an unchanged token to the other barber; a second refusal ends it. In this deliberately overloaded live run, 22 customers arrived, nine completed, and 13 exhausted both alternatives; no forks or loops.",
+      "model": "btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json",
+      "run": "btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt",
+      "versions": {
+        "v001": "Independent customers"
+      },
+      "guide": "../dual-barber/README.html"
+    },
+    {
       "id": "philosophers_deadlock",
       "category": "petrinet",
       "title": "Dining philosophers, deadlocked",
