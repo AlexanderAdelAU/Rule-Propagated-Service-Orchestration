@@ -41,6 +41,16 @@ jobs:
           javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java
           xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" "${{ matrix.mode }}" | tee ci-dualbarber/editor.log
           test -f ci-dualbarber/editor-process.png
+      - name: Rebuild published model using the editor's unchanged dialog defaults
+        if: matrix.mode == 'published'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-dualbarber/editor-classes
+          ant -f btsn.workflowEditor/build.xml compile
+          cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+          javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java
+          xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" published | tee ci-dualbarber/editor.log
       - name: Run two independent barber hosts with bounded queues
         shell: bash
         run: |
@@ -56,6 +66,7 @@ jobs:
             launcher=btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml
             verify_mode=random
             schedule_arg=()
+            cmp "$launcher" ci-dualbarber/Dual_Sleeping_Barber_BuildAndRun.xml
             cmp btsn.common/src/org/btsn/services/HaircutService.java btsn.services/tests/dualbarber/fixtures/HaircutService.java
             cmp btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv btsn.services/tests/dualbarber/fixtures/overload.csv
           else

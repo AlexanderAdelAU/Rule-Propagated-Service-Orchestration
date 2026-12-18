@@ -116,7 +116,9 @@ public final class GeneratorRoleCheck {
                         bp.defaults.launcherName = "BarberScheduleCheck.xml";
                         bp.defaults.tokens = 1;
                         File built = BuildAndRunGenerator.write(bp, bp.defaults);
-                        check(Files.readString(built.toPath()).contains("EventTriggeringFile/Workloads/" + schedule), "Generated launcher lost schedule");
+                        String rebuilt = Files.readString(built.toPath());
+                        check(rebuilt.contains("EventTriggeringFile/Workloads/" + schedule), "Generated launcher lost schedule");
+                        check(rebuilt.contains("name=\"eg1.tokens\" value=\"22\""), "Generated launcher must fire every CSV arrival despite regular count of 1");
                         check(before.equals(Files.readString(csv)), "Build overwrote authored schedule");
                         Files.delete(built.toPath());
                     } finally { Files.deleteIfExists(temp); }

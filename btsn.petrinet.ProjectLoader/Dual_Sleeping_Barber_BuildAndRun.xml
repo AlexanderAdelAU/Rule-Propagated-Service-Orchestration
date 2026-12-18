@@ -14,6 +14,7 @@
     <property name="eg1.operation" value="processToken"/>
     <property name="eg1.trigger.file" location="../btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv"/>
     <property name="eg1.arrival.choices" value="P1_Place.processToken;P2_Place.processToken"/>
+    <property name="eg1.tokens" value="22"/>
     <property name="token.count" value="22"/>
     <property name="token.expire" value="60000"/>
     <property name="hosts" value="P1,P2"/>

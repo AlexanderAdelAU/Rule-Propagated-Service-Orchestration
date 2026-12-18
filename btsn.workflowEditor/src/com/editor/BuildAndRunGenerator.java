@@ -34,18 +34,27 @@ public final class BuildAndRunGenerator {
         File file = new File(folder, name);
         if (!file.isFile()) return "Event triggering file not found: " + name;
         try {
+            workloadCount(file);
+        } catch (IOException | IllegalArgumentException ex) {
+            return "Invalid event triggering file " + name + ": use unique non-negative integer times, 0, positive integer counts and a total within integer range.";
+        }
+        return null;
+    }
+
+    // The same count that the runtime's -tokens argument uses. No independent cap for an authored schedule.
+    static int workloadCount(File file) throws IOException {
             Set<Integer> times = new HashSet<>();
+            long total = 0;
             for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
                 String[] fields = line.split(",", -1);
                 if (fields.length != 3 || !fields[1].equals("0")) throw new IllegalArgumentException();
                 int time = Integer.parseInt(fields[0]), count = Integer.parseInt(fields[2]);
                 if (time < 0 || count <= 0 || !times.add(time)) throw new IllegalArgumentException();
+                total += count;
+                if (total > Integer.MAX_VALUE) throw new IllegalArgumentException();
             }
             if (times.isEmpty()) throw new IllegalArgumentException();
-        } catch (IOException | IllegalArgumentException ex) {
-            return "Invalid event triggering file " + name + ": use unique non-negative integer times, 0, and positive integer counts.";
-        }
-        return null;
+            return (int)total;
     }
     /** A host node: P1 ... P99 (the runtime numbers each host's administrative ports and tokens by it). */
     static boolean isHost(String node) { return node != null && node.matches("P[1-9]\\d?"); }
@@ -91,6 +100,10 @@ public final class BuildAndRunGenerator {
         public final Map<String, Integer> joins = new LinkedHashMap<>();     // generator id -> tokens of the initial marking it sets, once
         public final Map<String, String> arrivalChoices = new LinkedHashMap<>();
         public final Map<String, String> workloads = new LinkedHashMap<>(); // generator id -> authored schedule basename
+        int workloadTokens(Options o, Run run) {
+            try { return workloadCount(schedule(o, run)); }
+            catch (IOException | IllegalArgumentException ex) { throw new IllegalArgumentException("Cannot count workload " + workloads.get(run.generatorId), ex); }
+        }
         public final Map<String, String> markings = new LinkedHashMap<>();   // generator id -> marking over several places (place.operation=input,...;...)
         public final Map<String, String> services = new LinkedHashMap<>();  // generator id -> service at its target place
         public String tokenGenerator = "";  // the profile's "tokenGenerator", when it names one (else the runtime's default)
@@ -505,7 +518,9 @@ public final class BuildAndRunGenerator {
             if (plan.arrivalChoices.containsKey(run.generatorId))
                 x.append("    <property name=\"").append(slot).append(".arrival.choices\" value=\"").append(xml(plan.arrivalChoices.get(run.generatorId))).append("\"/>\n");
             Integer join = plan.joins.get(run.generatorId);
-            if (join != null && plan.markings.containsKey(run.generatorId)) {
+            if (plan.workloads.containsKey(run.generatorId)) {
+                x.append("    <property name=\"").append(slot).append(".tokens\" value=\"").append(plan.workloadTokens(o, run)).append("\"/>\n");
+            } else if (join != null && plan.markings.containsKey(run.generatorId)) {
                 x.append("    <!-- ").append(xml(run.generatorId)).append(" sets the initial marking, once: these tokens, in these places, as one workflow. -->\n");
                 x.append("    <property name=\"").append(slot).append(".tokens\" value=\"").append(join).append("\"/>\n");
                 x.append("    <property name=\"").append(slot).append(".marking\" value=\"").append(xml(plan.markings.get(run.generatorId))).append("\"/>\n");

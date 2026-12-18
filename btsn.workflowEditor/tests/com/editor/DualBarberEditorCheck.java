@@ -16,7 +16,11 @@ public final class DualBarberEditorCheck {
     public static void main(String[] args) {
         try {
             SwingUtilities.invokeAndWait(() -> {
-                try { design(Path.of(args[0]).toAbsolutePath(), Path.of(args[1]).toAbsolutePath(), args[2]); }
+                try {
+                    Path root = Path.of(args[0]).toAbsolutePath(), output = Path.of(args[1]).toAbsolutePath();
+                    if ("published".equals(args[2])) rebuildPublished(root, output);
+                    else design(root, output, args[2]);
+                }
                 catch (Exception e) { throw new RuntimeException(e); }
             });
             System.exit(0);
@@ -44,6 +48,24 @@ public final class DualBarberEditorCheck {
     }
     private static void guard(Arrow arc, String value) {
         arc.setGuardCondition("DECISION_EQUAL_TO"); arc.setDecisionValue(value); arc.setLabel(value);
+    }
+    // Reproduce the user's actual Build action with the published saved model and untouched dialog defaults.
+    private static void rebuildPublished(Path root, Path output) throws Exception {
+        Path process = root.resolve("btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json");
+        Canvas canvas = new Canvas(); canvas.setDefinitionLocation(process.toFile()); canvas.loadFromJSON(Files.readString(process));
+        check(canvas.validatePetriNet().isEmpty() && canvas.serviceBlockers().isEmpty(), "Published model invalid");
+        BuildAndRunGenerator.Plan plan = BuildAndRunGenerator.plan(canvas, process.toFile());
+        check(plan.problems.isEmpty(), "Published build plan: " + plan.problems);
+        BuildAndRunDialog dialog = new BuildAndRunDialog(null, plan);
+        File launcher;
+        try {
+            check(!dialog.tokens.isEnabled(), "Authored workload must control count");
+            launcher = dialog.createFiles();
+        } finally { dialog.dispose(); }
+        check(Files.readString(launcher.toPath()).contains("name=\"eg1.tokens\" value=\"22\""), "Default desktop Build truncated authored workload");
+        Files.createDirectories(output);
+        Files.copy(launcher.toPath(), output.resolve(launcher.getName()), StandardCopyOption.REPLACE_EXISTING);
+        System.out.println("PUBLISHED MODEL REBUILT THROUGH DEFAULT EDITOR BUILD: " + launcher);
     }
     private static void design(Path root, Path output, String mode) throws Exception {
         Path common=root.resolve("btsn.common");
