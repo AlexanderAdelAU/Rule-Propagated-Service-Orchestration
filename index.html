@@ -55,11 +55,18 @@
   ul.points li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   ul.points b { display: block; margin-bottom: 2px; }
   .stats { font: 14px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); }
+  table.compare { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0 0; }
+  table.compare th, table.compare td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  table.compare thead th { font-weight: 600; }
+  table.compare tbody th { font-weight: 600; width: 18%; }
   dl { margin: 0; }
   dt { font-weight: 600; margin-top: 14px; }
   dd { margin: 4px 0 0; color: var(--muted); max-width: 72ch; }
   footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-  @media (max-width: 640px) { h1 { font-size: 28px; } .lede { font-size: 17px; } }
+  @media (max-width: 640px) { h1 { font-size: 28px; } .lede { font-size: 17px; }
+    table.compare { font-size: 12.5px; table-layout: fixed; }
+    table.compare th, table.compare td { padding: 6px 4px; overflow-wrap: anywhere; hyphens: auto; }
+    table.compare tbody th { width: 22%; } }
 </style>
 </head>
 <body>
@@ -85,7 +92,7 @@
   <h2>What it does</h2>
   <ul class="points">
     <li><b>Binds services you already have</b>A Java class or any REST endpoint becomes a Place in a Petri-net-based model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
-    <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host.</li>
+    <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host. Rules are never carried in tokens: deploying a process installs them on each host before its first token is sent, and a token carries only its data and its version.</li>
     <li><b>BPMN-style control</b>Gateways route on a service's own answer; forks, joins, merges, and signals that start a compensation process.</li>
     <li><b>Several versions at once</b>Versions share the same hosts, each measured separately; where they share a service, the lower version is served first.</li>
     <li><b>Changes on the fly</b>A new version can be published to running hosts. Tokens already moving finish under the version they started with.</li>
@@ -104,8 +111,22 @@
      <a href="docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/healthcare/Workflow/Stroke_Code_With_Emergency_Department.json&amp;run=../../btsn.common/AnalysisFolder/Healthcare/Stroke_Code_With_Emergency_Department.txt">A stroke code across four organisations</a></p>
   <p>Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process, as the two larger runs above show.</p>
 
+  <h2>Orchestration, choreography and RPSO</h2>
+  <table class="compare">
+    <thead><tr><th></th><th>Central orchestration</th><th>Event-driven choreography</th><th>RPSO</th></tr></thead>
+    <tbody>
+      <tr><th>Where the control logic lives</th><td>In the engine, which directs each step</td><td>Spread through the services, each reacting to events</td><td>In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. <b>Tokens carry data and a version label, never rules.</b></td></tr>
+      <tr><th>Network path</th><td>Service ↔ engine ↔ service</td><td>Service → event broker → service</td><td>Host → host directly, with no engine or broker in the path</td></tr>
+      <tr><th>Where you see the workflow</th><td>The engine's state</td><td>Pieced together from events</td><td>The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model.</td></tr>
+      <tr><th>What services know</th><td>They are called by the engine</td><td>The events they publish and consume</td><td>Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call.</td></tr>
+      <tr><th>New versions</th><td>Handled by the engine</td><td>Handled service by service</td><td>Several versions' rules sit side by side on each host, and a token's version selects which apply. A new version's rules are installed and confirmed by every host before its first token is sent, so tokens already running finish on their own version.</td></tr>
+    </tbody>
+  </table>
+
   <h2>Questions people ask</h2>
   <dl>
+    <dt>Do tokens carry the rules?</dt>
+    <dd>No. Tokens carry data and a version label, never rules. Deploying a process installs each Node's rules on its host once, before the first token is sent; each host keeps several versions side by side, and a token's version selects which rules apply. Services never see rules: the host applies them.</dd>
     <dt>Where is the engine?</dt>
     <dd>There isn't one. Deploying a process installs its rules on each host that runs one of its Nodes; each host decides locally and sends tokens straight to the next host.</dd>
     <dt>How does this relate to BPMN?</dt>
