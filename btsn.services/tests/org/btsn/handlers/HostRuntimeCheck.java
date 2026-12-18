@@ -319,7 +319,7 @@ public final class HostRuntimeCheck {
                 .replace("<operation>null</operation>", "<operation>processToken</operation>")
                 .replace("<attributeName>0</attributeName>", "<attributeName>token</attributeName>");
             long deadline = Long.parseLong(XPH.findMultipleXMLItems(packet, "//joinAttribute/*").get("notAfter"));
-            final int[] prepared = {0}, parsed = {0};
+            final int[] prepared = {0}, parsed = {0}, dispatched = {0};
             ServiceThread context = new ServiceThread(root.toString(), "P4_Place", "processToken", publisher, null) {
                 @Override void preparePacket(String packet) throws Exception {
                     prepared[0]++;
@@ -329,10 +329,15 @@ public final class HostRuntimeCheck {
                     parsed[0]++;
                     super.parsePayLoad();
                 }
+                @Override void processControlNode() {
+                    dispatched[0]++;
+                    super.processControlNode();
+                }
             };
             EventReactor.BufferRefusal refusal = new EventReactor.BufferRefusal(packet, null, 3, 3, System.currentTimeMillis(), deadline);
             check(context.routeBufferRefusal(refusal).forwarded, "production T_out routes via explicit versioned rule");
-            check(prepared[0] == 1 && parsed[0] == 1, "refusal uses common packet preparation and parsePayLoad");
+            check(prepared[0] == 1 && parsed[0] == 1 && dispatched[0] == 1,
+                  "refusal uses common packet preparation, parser and control dispatcher");
             check(destinations.equals(List.of("P5_Place.processToken@127.0.0.1:4005/v001")), "only model-selected destination is published: " + destinations);
             Map<String,String> header = XPH.findMultipleXMLItems(packets.get(0), "//header/*");
             check("1150000".equals(header.get("sequenceId")) && "rule-check".equals(header.get(TokenNumbers.ORIGIN))

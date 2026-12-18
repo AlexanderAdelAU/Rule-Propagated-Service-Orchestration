@@ -361,8 +361,10 @@ class ServiceThread implements Runnable {
 		// The rejected packet is never handed to the operation's processing loop.
 		synchronized (refusalRoutingLock) {
 			if (isShutdown) return EventReactor.BufferDisposition.dropped("dropped: host shutting down");
-			if (refusalRoutingContext == null)
+			if (refusalRoutingContext == null) {
 				refusalRoutingContext = new ServiceThread(basePath, myServiceName, myOperationName, eventPublisher, petriNetHelper);
+				refusalRoutingContext.monitorSettingsMap = new TreeMap<>(monitorSettingsMap);
+			}
 			return refusalRoutingContext.routeBufferRefusal(refusal);
 		}
 	}
@@ -706,6 +708,7 @@ class ServiceThread implements Runnable {
 	    jsonAttributes.put(payloadAttributeName, payloadAttributeValue);
 
 	    String ruleBaseLocation = ruleBaseLocation(ruleBaseVersion);
+	    boolean canonicalSingleInput = false;
 
 	    try {
 	        if (!useRuleBase(ruleBaseVersion)) {
@@ -735,7 +738,8 @@ class ServiceThread implements Runnable {
 	            if (inputCollection.size() == 1 && !needsInputSynchronization) {
 	                String currentAttribute = attrMap.get("attributeName");
 
-	                if (hasCanonicalBinding(serviceName, operationName, currentAttribute)) {
+	                canonicalSingleInput = hasCanonicalBinding(serviceName, operationName, currentAttribute);
+                if (canonicalSingleInput) {
 	                    logger.info("ORCHESTRATOR: Canonical binding found - overriding serviceName facts");
 	                    inputCollection.clear();
 	                    inputCollection.add("null");
@@ -762,7 +766,7 @@ class ServiceThread implements Runnable {
 	            return;
 	        }
 	        if (inputCollection.size() != 1
-	                || !hasCanonicalBinding(serviceName, operationName, payloadAttributeName)
+	                || !canonicalSingleInput
 	                || !("GatewayNode".equals(nodeType) || "XorNode".equals(nodeType))) {
 	            emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; unsupported admission outcome");
 	            return;
@@ -1454,7 +1458,7 @@ class ServiceThread implements Runnable {
 			return 0L;
 	}
 
-	private void processControlNode() {
+	void processControlNode() {
 		if (nodeType == null) {
 			logger.warn("ServiceHandler: Invalid node type");
 		} else {
@@ -2427,8 +2431,7 @@ class ServiceThread implements Runnable {
 			}
 			
 			// Pass returnAttrName parameter for token enrichment
-		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
-		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, singleParam, returnAttrName, ruleBaseVersion));
+			return invokeBoundPlace(fullClassName, operation, singleParam, returnAttrName);
 		}
 
 		logger.debug("ORCHESTRATOR: No single-input canonical binding - proceeding with normal service call");
@@ -2442,11 +2445,17 @@ class ServiceThread implements Runnable {
 		}
 		
 		// Pass returnAttrName parameter for token enrichment
-	if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
-		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, sargs, returnAttrName, ruleBaseVersion));
+		return invokeBoundPlace(fullClassName, operation, sargs, returnAttrName);
 	}
 
 	
+	/** The only substitution of the Place call; all bound invocations enter here. */
+	private ServiceHelper.ServiceResult invokeBoundPlace(String fullClassName, String operation,
+			ArrayList<?> args, String returnAttrName) {
+		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
+		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, args, returnAttrName, ruleBaseVersion));
+	}
+
 	/** A successful business invocation ends the unsuccessful routing episode.
 	 * A thrown invocation or null result does not erase it. Old tokens need no new field.
 	 */

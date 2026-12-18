@@ -1,17 +1,13 @@
 package org.btsn.handlers;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
- * Pure T_out decision for a host-generated outcome. Receives the same indexed
- * destinations and guard values that normal T_out routing uses. Does not invoke
- * a Place, publish, mutate a ServiceThread, allocate a token, or change its lifetime.
- *
- * Deliberately opt-in: only a single explicit matching guard is supported in this
- * first phase. No fallback to Otherwise or automatic forks. Compatibility, version
- * and destination eligibility must also be validated by the eventual caller.
+ * Token-lifecycle constraints on routes already selected by the ordinary T_out.
+ * No rule lookup, guard matching, destination search or business invocation.
+ * The initial reserved-outcome policy admits a single explicit alternate, not
+ * a fork or signal. It preserves ownership, lifetime and bounded routing memory.
  */
 final class InfrastructureRouting {
     enum Status { ROUTE, EXPIRED, EXHAUSTED, NO_EXPLICIT_GUARD, AMBIGUOUS, UNSUPPORTED_DESTINATION }

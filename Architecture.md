@@ -296,6 +296,31 @@ sequenceDiagram
   a terminate. Each step is recorded in the host's own database, on its own clock; the replay and the
   analysis are built from those records.
 
+### Architectural invariant for infrastructure outcomes
+
+An infrastructure outcome extends the vocabulary of Place return values, not
+the routing architecture. The admission decision still belongs to T_in.
+A refused arrival cannot occupy a queue slot, claim completed join inputs or
+fabricate a business execution. In an independent per-token context, it must
+use the same packet preparation, installed-version and canonical-binding
+resolution, control dispatcher, guard interpretation and publication functions
+as an admitted arrival. At the bound Place invocation boundary the host can
+substitute a standard service result instead of calling the business code.
+T_out evaluates that value by the same rules used for ordinary returns; it
+does not select a route according to the origin of the result.
+
+For the experimental single-alternate policy, explicit model guards and
+token-carried unsuccessful-attempt memory constrain propagation; no
+destination may be discovered or invented by the host. The original business
+data and token ownership are retained, and no new waiting queue or worker is
+created for refused tokens. Observation must distinguish a refused admission,
+a successful reroute, a failed business call and an actual Place execution.
+Performance measurements must reflect real executions and must not count
+a bypass as a service call.
+
+This is an invariant for changes under review, not a claim that every
+infrastructure outcome or replay capability is already released.
+
 ## A token on the wire
 
 A token is an XML message. The business data travels as JSON inside it:
