@@ -2996,7 +2996,7 @@ public class Canvas extends JPanel {
                     List<Arrow> wrongArcs = new ArrayList<>();
                     for (Arrow route : arrows) {
                         String value = route.getDecisionValue();
-                        if (route.getSource() == out.getTarget() && value != null && !value.trim().isEmpty() && !routesOn.contains(value.trim()))
+                        if (route.getSource() == out.getTarget() && value != null && !value.trim().isEmpty() && !routesOn.contains(value.trim()) && !"BUFFER_FULL".equals(value.trim()))
                             wrongArcs.add(route);
                     }
                     for (Arrow route : wrongArcs) {
@@ -3120,6 +3120,25 @@ public class Canvas extends JPanel {
                         gaps.add("The arrow from " + element.getLabel() + " to " + a.getTarget().getLabel() + " needs a guard: " + element.getLabel()
                             + " is a gateway, so it sends tokens only along arrows whose Decision Value matches the service's answer."
                             + " (Or set its Guard Condition to OTHERWISE.)");
+            // BUFFER_FULL is a reserved infrastructure outcome, not an obligatory
+            // business return. No explicit guard means the host drops the refused token.
+            int bufferFull = 0;
+            for (Arrow a : arrows) {
+                if (a.getSource() != element || !"BUFFER_FULL".equals(a.getDecisionValue())) continue;
+                bufferFull++;
+                if (!"GatewayNode".equals(element.getNodeType()) && !"XorNode".equals(element.getNodeType()))
+                    gaps.add("BUFFER_FULL must be an explicit guard on a GatewayNode or XorNode T_out: " + element.getLabel());
+                if (!"DECISION_EQUAL_TO".equals(a.getGuardCondition()))
+                    gaps.add("BUFFER_FULL requires an equality guard: " + element.getLabel());
+                ProcessElement target = a.getTarget();
+                boolean placeAfter = false;
+                if (target != null && target.getType() == ProcessElement.Type.TRANSITION && !"JoinNode".equals(target.getNodeType()))
+                    for (Arrow b : arrows)
+                        if (b.getSource() == target && b.getTarget() != null && b.getTarget().getType() == ProcessElement.Type.PLACE)
+                            placeAfter = true;
+                if (!placeAfter) gaps.add("BUFFER_FULL must lead to a single-input service T_in: " + element.getLabel());
+            }
+            if (bufferFull > 1) gaps.add("Only one explicit BUFFER_FULL route may leave " + element.getLabel() + " (no implicit fork).");
             int otherwise = 0;
             for (Arrow a : arrows) if (a.getSource() == element && GuardEditing.otherwise(a)) otherwise++;
             if (otherwise > 1) gaps.add("'" + element.getLabel() + "' has " + otherwise + " Otherwise arcs; a T_out can take only one when no other guard matches. Keep one.");
@@ -3369,6 +3388,18 @@ public class Canvas extends JPanel {
                     for (Arrow fromUpstream : arrows) {
                         ProcessElement upstream = fromUpstream.getTarget() == tOut ? fromUpstream.getSource() : null;
                         if (upstream == null || upstream.getType() != ProcessElement.Type.PLACE || upstream.getServiceOperations().isEmpty()) continue;
+                        // Admission refusal produces no business output. The original
+                        // named input must be compatible with the alternate's binding.
+                        if ("BUFFER_FULL".equals(toTIn.getDecisionValue())) {
+                            if (upstream.getServiceOperations().size() != 1 || place.getServiceOperations().size() != 1
+                                    || upstream.getServiceOperations().get(0).getArguments().size() != 1
+                                    || place.getServiceOperations().get(0).getArguments().size() != 1
+                                    || !upstream.getServiceOperations().get(0).getArguments().get(0).getName().equals(
+                                            place.getServiceOperations().get(0).getArguments().get(0).getName()))
+                                problems.add("BUFFER_FULL binding from '" + upstream.getLabel() + "' to '" + place.getLabel()
+                                    + "' must preserve the original named input. Both Places must have one operation with the same single input name.");
+                            continue;
+                        }
                         // Boolean services travel as tokens under the deployment's aliases, which the boolean-token adapter matches up.
                         if (isBooleanService(place) || isBooleanService(upstream)) continue;
                         Set<String> publishes = new java.util.LinkedHashSet<>();
@@ -3490,6 +3521,8 @@ public class Canvas extends JPanel {
         public ProcessElement join;                           // the first marked join, or null
         public final List<String> inputs = new ArrayList<>(); // every marked input, in token order
         public final List<Mark> marks = new ArrayList<>();
+        public final List<ProcessElement> arrivalChoices = new ArrayList<>();
+        public final List<String> problems = new ArrayList<>();
         public boolean marking() { return !marks.isEmpty(); }
         public int tokens() { int n = 0; for (Mark m : marks) n += m.count; return n; }
     }
@@ -3506,6 +3539,23 @@ public class Canvas extends JPanel {
         GeneratorRole role = new GeneratorRole();
         List<Arrow> out = new ArrayList<>();
         for (Arrow a : arrows) if (a.getSource() == generator && a.getTarget() != null) out.add(a);
+        if (generator.isRandomArrivals()) {
+            if (out.size() < 2) role.problems.add(generator.getLabel() + ": random arrivals require at least two outgoing arcs.");
+            for (Arrow a : out) {
+                ProcessElement target = a.getTarget(), place = placeAfter(target);
+                if (target.getType() != ProcessElement.Type.TRANSITION || "JoinNode".equals(target.getNodeType())
+                        || a.getTokens() != null || place == null || place.getServiceOperations().size() != 1
+                        || place.getServiceOperations().get(0).getArguments().size() != 1
+                        || !"token".equals(place.getServiceOperations().get(0).getArguments().get(0).getName())) {
+                    role.problems.add(generator.getLabel() + ": each random arrival arc must feed a non-join T_in with one operation accepting token, and no marking count.");
+                    continue;
+                }
+                if (role.arrivalChoices.contains(place)) role.problems.add(generator.getLabel() + ": duplicate random arrival destination.");
+                else role.arrivalChoices.add(place);
+            }
+            if (!role.arrivalChoices.isEmpty()) role.place = role.arrivalChoices.get(0);
+            return role;
+        }
         if (out.isEmpty()) return role;
         boolean marking = out.size() > 1;
         for (Arrow a : out) if (a.getTokens() != null || "JoinNode".equals(a.getTarget().getNodeType())) marking = true;
@@ -3532,7 +3582,7 @@ public class Canvas extends JPanel {
     /** "M0 x2" for a generator that sets the initial marking; null for one that issues arrivals. */
     public String generatorBadge(ProcessElement generator) {
         GeneratorRole role = generatorRole(generator);
-        return role.marking() ? "M\u2080 \u00d7" + role.tokens() : null;
+        return generator.isRandomArrivals() ? "Random" : role.marking() ? "M\u2080 \u00d7" + role.tokens() : null;
     }
     /** One mark in words: "2 into NS_Green's join (token_branch1, token_branch2)", "1 into Left (token)". */
     private static String markText(Mark m) {
@@ -3542,6 +3592,7 @@ public class Canvas extends JPanel {
     /** The generator's role in words, for its Attributes. */
     public String generatorRoleText(ProcessElement generator) {
         GeneratorRole role = generatorRole(generator);
+        if (generator.isRandomArrivals()) return "Random arrivals: each independent token chooses exactly one outgoing arc, uniformly. Not an initial marking or a fork.";
         if (role.marking()) {
             if (role.marks.size() == 1) {
                 Mark m = role.marks.get(0);
@@ -3585,6 +3636,7 @@ public class Canvas extends JPanel {
         for (ProcessElement generator : elements) {
             if (generator.getType() != ProcessElement.Type.EVENT_GENERATOR) continue;
             GeneratorRole role = generatorRole(generator);
+            notes.addAll(role.problems);
             for (Mark m : role.marks) {
                 String arc = generator.getLabel() + " \u2192 " + m.arc.getTarget().getLabel();
                 if (m.place == null) notes.add(arc + " marks no place: draw an arc from " + m.arc.getTarget().getLabel() + " into the place it should mark.");
@@ -3731,6 +3783,8 @@ public class Canvas extends JPanel {
                 json.append(",\n      \"rotation\": ").append(element.getRotationAngle());
                 json.append(",\n      \"generator_rate\": \"").append(escapeJSON(element.getGeneratorRate())).append("\"");
                 json.append(",\n      \"token_version\": \"").append(escapeJSON(element.getTokenVersion())).append("\"");
+                if (element.isRandomArrivals())
+                    json.append(",\n      \"arrival_mode\": \"random\"");
                 if (!element.getTokenFormat().isEmpty())
                     json.append(",\n      \"token_format\": \"").append(escapeJSON(element.getTokenFormat())).append("\"");
                 
@@ -4002,6 +4056,7 @@ public class Canvas extends JPanel {
                     element.setTokenVersion(tokenVersion);
                 }
                 // token_data (fixed name=value fields) from older processes is not kept: a token's data comes from its token data file.
+                element.setRandomArrivals("random".equals(extractValue(block, "arrival_mode")));
                 String tokenFormat = extractValue(block, "token_format");
                 if (tokenFormat != null) element.setTokenFormat(tokenFormat);
                 

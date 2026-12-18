@@ -1,0 +1,97 @@
+name: Dual Barber — live overflow acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dual-barber-live:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [forward, reverse, no-rule, binding, random]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Ant
+        run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
+      - name: Construct, bind, deploy and generate with the actual Process Editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-dualbarber
+          # Register only the independent test business service in this isolated checkout.
+          cp btsn.services/tests/dualbarber/fixtures/HaircutService.java btsn.common/src/org/btsn/services/
+          python3 btsn.services/tests/dualbarber/register_service.py
+          ant -f btsn.workflowEditor/build.xml compile
+          cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+          mkdir -p ci-dualbarber/editor-classes
+          javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java
+          xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" "${{ matrix.mode }}" | tee ci-dualbarber/editor.log
+          test -f ci-dualbarber/editor-process.png
+      - name: Run two independent barber hosts with bounded queues
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
+          mkdir -p ci-dualbarber/host-template
+          cp -r btsn.rpso.host/{ServiceLoaderQueries,resources,PayLoad} ci-dualbarber/host-template/
+          sed -i 's/<maxQueue>50<\/maxQueue>/<maxQueue>1<\/maxQueue>/' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          grep -F '<maxQueue>1</maxQueue>' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          launcher=btsn.petrinet.ProjectLoader/Dual_Barber_BuildAndRun.xml
+          test -f "$launcher"
+          cmp "$launcher" ci-dualbarber/Dual_Barber_BuildAndRun.xml
+          cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Barber.json ci-dualbarber/Dual_Barber.json
+          # The desktop launcher deliberately leaves its JVMs running after collection.
+          # Start in a separate process group; stop it only after the collection marker.
+          setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
+            -Doutput.dir="$PWD/ci-dualbarber" -Dhost.template.dir="$PWD/ci-dualbarber/host-template" \
+            -Deg1.trigger.file="$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
+            -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 -Darrival.seed=42 \
+            > ci-dualbarber/launcher.log 2>&1 &
+          launcher_pid=$!
+          cleanup() {
+            kill -TERM -- "-$launcher_pid" 2>/dev/null || true
+            for i in {1..15}; do
+              kill -0 -- "-$launcher_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$launcher_pid" 2>/dev/null || true
+            wait "$launcher_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 480))
+          until grep -Fq 'RUN FINISHED: every phase is done and Monitor holds the collected records.' ci-dualbarber/launcher.log; do
+            if ! kill -0 "$launcher_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -n 120 ci-dualbarber/launcher.log
+              echo 'Launcher did not finish all three phases and collection.'
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 80 ci-dualbarber/launcher.log
+          cleanup
+          trap - EXIT
+          # Open the real Monitor database only after all JVMs have stopped.
+          ant -noinput -f "$launcher" analyse 2>&1 | tee ci-dualbarber/analysis.log
+          java -cp btsn.common/lib/derby.jar btsn.services/tests/dualbarber/ExportBarberEvents.java btsn.common.Monitor/ServiceAnalysisDataBase ci-dualbarber/events.tsv
+          python3 btsn.services/tests/dualbarber/verify.py ci-dualbarber ${{ matrix.mode }} | tee ci-dualbarber/verification.log
+      - name: Upload live run evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dual-barber-${{ matrix.mode }}
+          path: ci-dualbarber/
+          if-no-files-found: warn
+          retention-days: 14

@@ -199,6 +199,54 @@ public class GenericPetriNetTokenGenerator {
 
 	// Initial marking: place.operation=input,input;place.operation=input (-marking)
 	private static String marking = null;
+    private static String arrivalChoices = null;
+    private static java.util.Random arrivalRandom = new java.util.Random();
+    private static final java.util.List<ArrivalTarget> arrivals = new java.util.ArrayList<>();
+    private static final class ArrivalTarget {
+        private final String place, operation, channel, port, channelId;
+        ArrivalTarget(String place, String operation, String channel, String port, String channelId) {
+            this.place = place;
+            this.operation = operation;
+            this.channel = channel;
+            this.port = port;
+            this.channelId = channelId;
+        }
+        String place() { return place; }
+        String operation() { return operation; }
+        String channel() { return channel; }
+        String port() { return port; }
+        String channelId() { return channelId; }
+    }
+
+    // Resolve all model-selected entry points through the existing deployment
+    // lookup once, before firing. Selection is O(1); no per-customer rule queries.
+    private static void prepareArrivalChoices() {
+        if (arrivalChoices == null) return;
+        if (forkMode || joinInputs > 0 || !joinArgs.isEmpty() || marking != null)
+            throw new IllegalArgumentException("Random arrivals cannot be combined with marking, join or fork mode");
+        java.util.Set<String> unique = new java.util.HashSet<>();
+        for (String choice : arrivalChoices.split(";")) {
+            String[] parts = choice.split("\\.", -1);
+            if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty() || !unique.add(choice))
+                throw new IllegalArgumentException("Invalid random arrival destination: " + choice);
+            resolvedServiceChannel = null;
+            if (!queryServiceConfiguration(parts[0], parts[1], ruleBaseVersion))
+                throw new IllegalArgumentException("Undeployed random arrival destination: " + choice);
+            arrivals.add(new ArrivalTarget(parts[0], parts[1], resolvedServiceChannel, resolvedServicePort, resolvedChannelId));
+        }
+        if (arrivals.size() < 2) throw new IllegalArgumentException("Random arrivals need at least two destinations");
+    }
+
+    private static void chooseArrival(int tokenId) {
+        if (arrivals.isEmpty()) return;
+        ArrivalTarget target = arrivals.get(arrivalRandom.nextInt(arrivals.size()));
+        targetPlaceName = target.place();
+        serviceOperation = target.operation();
+        resolvedServiceChannel = target.channel();
+        resolvedServicePort = target.port();
+        resolvedChannelId = target.channelId();
+        System.out.println("RANDOM ARRIVAL " + tokenId + " -> " + targetPlaceName);
+    }
 	
 	// Control settings
 	private static boolean exitOnCompletion = true;
@@ -332,6 +380,7 @@ public class GenericPetriNetTokenGenerator {
 			} else if (forkMode) {
 				generateForkTokens();
 			} else {
+                if (numberOfTokens > 0) prepareArrivalChoices();
 				generateTokens();
 			}
 
@@ -511,6 +560,12 @@ public class GenericPetriNetTokenGenerator {
 					}
 					break;
 				
+                case "-arrival-choices":
+                    arrivalChoices = args[++i];
+                    break;
+                case "-arrival-seed":
+                    arrivalRandom = new java.util.Random(Long.parseLong(args[++i]));
+                    break;
 				case "-marking":
 				case "--marking":
 					if (i + 1 < args.length) {
@@ -818,7 +873,8 @@ public class GenericPetriNetTokenGenerator {
 			System.out.println("Firing single test token...");
 			
 			// Create single test token
-			String jsonToken = createPetriNetToken(sequenceID);
+			chooseArrival(sequenceID);
+            String jsonToken = createPetriNetToken(sequenceID);
 			sendToken(jsonToken, sequenceID);
 			
 		} else {
@@ -884,7 +940,8 @@ public class GenericPetriNetTokenGenerator {
 							sequenceID += sidInc;
 						}
 						
-						String jsonToken = createPetriNetToken(tokenIdToUse);
+						chooseArrival(tokenIdToUse);
+                        String jsonToken = createPetriNetToken(tokenIdToUse);
 						
 						// FIRE IMMEDIATELY - as fast as possible
 						sendToken(jsonToken, tokenIdToUse, tokenAttrName, tokenJoinID);

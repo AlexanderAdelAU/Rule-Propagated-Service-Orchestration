@@ -2,6 +2,7 @@ package org.btsn.handlers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -661,6 +662,35 @@ public class PetriNetInstrumentationHelper {
         return buildTransitionMetadata(tokenId, fromPlace, toPlace);
     }
     
+    /** A rejected admission is an arrival, not a buffered token or a Place execution. */
+    public void recordBufferRefusal(int tokenId, String place, Map<String,String> monitor,
+                                    int waiting, int capacity, long at) {
+        if (shouldSkipInstrumentation(tokenId) || !recordTransitions) return;
+        String generator = monitor.get("sourceEventGenerator");
+        if (generator == null || generator.isEmpty()) generator = "EVENT_GENERATOR";
+        try {
+            long born = Long.parseLong(monitor.getOrDefault("eventGeneratorTimestamp", "0"));
+            if (born > 0)
+                recordTransitionFiring(generator, "EventGenerator", tokenId, generator, place, null, null,
+                        0, 0, VersionConstants.getVersionFromSequenceId(tokenId), "GENERATED", null, null, born);
+        } catch (NumberFormatException invalid) {
+            logger.warn("Invalid generator timestamp on refused admission for " + tokenId);
+        }
+        String from = monitor.get("callingService");
+        recordTransitionFiring(buildTInTransitionId(place), "Admission", tokenId, from, place, null, null,
+                0, waiting, VersionConstants.getVersionFromSequenceId(tokenId), "BUFFER_FULL", "BUFFER_FULL",
+                "buffer full (capacity " + capacity + ")", at);
+    }
+
+    /** An infrastructure T_out route has no corresponding successful Place EXIT. */
+    public void recordInfrastructureRerouted(int tokenId, String place, String to, String operation,
+                                              String nodeType, InfrastructureOutcome outcome, long at) {
+        if (shouldSkipInstrumentation(tokenId) || !recordTransitions) return;
+        recordTransitionFiring(buildTOutTransitionId(place), nodeType, tokenId, place, to, null, null,
+                0, -1, VersionConstants.getVersionFromSequenceId(tokenId), "REROUTED", outcome.name(),
+                "routed to " + to + "." + operation, at);
+    }
+
     /**
      * Record a token that failed at a place: its service call failed, or no arc from the place's T_out tests the
      * value it returned. The token goes no further; the analysis reports it with the reason instead of leaving it open.
