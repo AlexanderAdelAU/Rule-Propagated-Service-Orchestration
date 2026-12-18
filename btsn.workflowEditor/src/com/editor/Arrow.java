@@ -464,7 +464,7 @@ public class Arrow {
             // Transform the direction to local coordinates
             double localAngle = angle - rotation;
             
-            int halfWidth = element.getWidth() / 2;
+            int halfWidth = element.getDrawWidth() / 2;   // the bar's thickness in bar style
             int halfHeight = element.getHeight() / 2;
             
             // Calculate direction in local space

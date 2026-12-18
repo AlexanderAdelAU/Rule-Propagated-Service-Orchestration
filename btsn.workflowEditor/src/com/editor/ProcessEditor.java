@@ -116,6 +116,7 @@ public class ProcessEditor extends JFrame {
     
     // Preferences for persisting last directory across sessions
     private static final Preferences prefs = Preferences.userNodeForPackage(ProcessEditor.class);
+    private static final String TRANSITION_BARS_KEY = "transitionBars";
     private static final String LAST_DIRECTORY_KEY = "lastDirectory";
     
     public ProcessEditor() {
@@ -887,6 +888,19 @@ public class ProcessEditor extends JFrame {
             Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() | KeyEvent.SHIFT_DOWN_MASK));
         zoomToFitItem.addActionListener(e -> canvas.zoomToFit());
         viewMenu.add(zoomToFitItem);
+
+        // Notation: classic Petri-net bars for transitions instead of boxes. A view setting, remembered between
+        // sessions and never saved in a model.
+        viewMenu.addSeparator();
+        ProcessElement.setBarStyle(prefs.getBoolean(TRANSITION_BARS_KEY, false));
+        JCheckBoxMenuItem barsItem = new JCheckBoxMenuItem("Transitions as Bars", ProcessElement.isBarStyle());
+        barsItem.setToolTipText("Draw transitions as Petri-net bars with their role written beside them");
+        barsItem.addActionListener(e -> {
+            ProcessElement.setBarStyle(barsItem.isSelected());
+            prefs.putBoolean(TRANSITION_BARS_KEY, barsItem.isSelected());
+            canvas.repaint();
+        });
+        viewMenu.add(barsItem);
         
         menuBar.add(viewMenu);
         
