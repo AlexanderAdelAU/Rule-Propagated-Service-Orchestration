@@ -58,7 +58,7 @@ jobs:
             verify_mode=random
             schedule_arg=()
             cmp btsn.common/src/org/btsn/services/HaircutService.java btsn.services/tests/dualbarber/fixtures/HaircutService.java
-            cmp btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv btsn.services/tests/dualbarber/fixtures/overload.csv
+            cmp btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv btsn.services/tests/dualbarber/fixtures/overload.csv
           else
             cmp "$launcher" ci-dualbarber/Dual_Barber_BuildAndRun.xml
             cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Barber.json ci-dualbarber/Dual_Barber.json

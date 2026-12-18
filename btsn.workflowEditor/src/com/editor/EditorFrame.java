@@ -277,6 +277,28 @@ public class EditorFrame extends JPanel {
             formatButtons.add(openFormat); formatButtons.add(newFormat);
             attributesPanel.add(formatButtons);
 
+            final String regularSchedule = "(regular arrivals)";
+            JComboBox<String> scheduleCombo = new JComboBox<>();
+            scheduleCombo.addItem(regularSchedule);
+            java.util.List<String> schedules = canvas.eventTriggerFiles();
+            for (String file : schedules) scheduleCombo.addItem(file);
+            String selectedSchedule = element.getEventTriggerFile();
+            if (!selectedSchedule.isEmpty() && !schedules.contains(selectedSchedule)) scheduleCombo.addItem(selectedSchedule);
+            scheduleCombo.setSelectedItem(selectedSchedule.isEmpty() ? regularSchedule : selectedSchedule);
+            scheduleCombo.setToolTipText("<html>Choose a workload CSV in btsn.common.eventgenerators/EventTriggeringFile/Workloads.<br>"
+                + "Rows: arrival time (ms), 0, customer count. Build reuses the file without overwriting it.<br>"
+                + "Regular arrivals use the Rate and Build token count; an initial marking is sent once.</html>");
+            addComboField("Event Triggering File Name:", scheduleCombo, (String)scheduleCombo.getSelectedItem());
+            scheduleCombo.addActionListener(e -> {
+                Object chosen = scheduleCombo.getSelectedItem();
+                String value = chosen == null || regularSchedule.equals(chosen) ? "" : chosen.toString();
+                if (value.equals(element.getEventTriggerFile())) return;
+                canvas.saveUndoState();
+                element.setEventTriggerFile(value);
+                canvas.repaint();
+                SwingUtilities.invokeLater(() -> updateSelection(element));
+            });
+
             // What this generator does, from its one arc: arrivals, or the initial marking of a closed net (sent once).
             JCheckBox randomArrivals = new JCheckBox("Random arrivals (one outgoing arc per token)", element.isRandomArrivals());
             randomArrivals.setToolTipText("Choose one destination uniformly for each independent customer. Off preserves initial marking behaviour.");
@@ -292,6 +314,11 @@ public class EditorFrame extends JPanel {
                 freshRateField.setEnabled(false);
                 freshRateField.setToolTipText("An initial marking is sent once, so the rate does not apply.");
             }
+            if (!element.getEventTriggerFile().isEmpty() && !role.marking()) {
+                freshRateField.setEnabled(false);
+                freshRateField.setToolTipText("Arrival times and counts come from the selected Event Triggering File.");
+            }
+            scheduleCombo.setEnabled(!role.marking() || !element.getEventTriggerFile().isEmpty());
             JTextArea roleText = new JTextArea(canvas.generatorRoleText(element));
             roleText.setEditable(false); roleText.setLineWrap(true); roleText.setWrapStyleWord(true); roleText.setFont(fieldFont());
             roleText.setBorder(BorderFactory.createTitledBorder("Role"));

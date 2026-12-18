@@ -8,11 +8,11 @@
 
 The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Orange crossed rings mark refused admission at T_in; the token then follows the recorded T_out-to-alternate-T_in arc, without a fictitious service visit. The counters distinguish refusals, reroutes and final failures. Both Animators retain a dark-red crossed marker and a discarded count at the recorded terminal failure location. The published run finishes with 9 completions and 13 discards (7 at Barber 1, 6 at Barber 2); temporary refusals and fork/join consumption are not discards. Rewinding recomputes counts from the recording.
 
-To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. The generated launcher and recorded overload schedule are included:
+To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. Select the Event Generator: Token Data File Name is (none), Event Triggering File Name is Dual_Sleeping_Barber_Overload.csv (already selected), and Random arrivals is enabled. Build reuses that authored file without overwriting it; the regular Rate and token count do not apply. The generated launcher and recorded overload schedule are included:
 
 - [Build and Run launcher](../../btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml)
 - [Deployment profile](../../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json)
-- [Overload schedule](../../btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv)
+- [Overload schedule](../../btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv)
 
 As in the validated experiment, use an **isolated** copy of the host template with the administrative queue floor set to one; do not change the shared default. From the repository root in PowerShell:
 

@@ -2983,6 +2983,21 @@ public class Canvas extends JPanel {
         return folder != null && folder.isDirectory() ? folder : null;
     }
 
+    /** Authored schedules live apart from launcher-generated CSVs, which Build may replace. */
+    public java.io.File eventTriggerFolder() {
+        java.io.File common = serviceRegistry.common() != null ? serviceRegistry.common() : ServiceRegistry.findCommon(definitionLocation);
+        return common == null ? null : new java.io.File(common.getParentFile(), BuildAndRunGenerator.WORKLOAD_FOLDER);
+    }
+
+    public List<String> eventTriggerFiles() {
+        List<String> names = new ArrayList<>();
+        java.io.File folder = eventTriggerFolder();
+        java.io.File[] files = folder == null ? null : folder.listFiles(f -> f.isFile() && BuildAndRunGenerator.isWorkloadName(f.getName()));
+        if (files != null) for (java.io.File f : files) names.add(f.getName());
+        java.util.Collections.sort(names);
+        return names;
+    }
+
     /** The token formats a generator can use: btsn.common.eventgenerators/TokenFormats/<name>.json, without Default. */
     public List<String> tokenFormats() {
         List<String> names = new ArrayList<>();
@@ -3695,6 +3710,11 @@ public class Canvas extends JPanel {
             if (generator.getType() != ProcessElement.Type.EVENT_GENERATOR) continue;
             GeneratorRole role = generatorRole(generator);
             notes.addAll(role.problems);
+            if (!generator.getEventTriggerFile().isEmpty()) {
+                String issue = BuildAndRunGenerator.workloadProblem(eventTriggerFolder(), generator.getEventTriggerFile());
+                if (role.marking()) notes.add(generator.getLabel() + ": an initial marking cannot use an arrival schedule.");
+                else if (issue != null) notes.add(generator.getLabel() + ": " + issue);
+            }
             for (Mark m : role.marks) {
                 String arc = generator.getLabel() + " \u2192 " + m.arc.getTarget().getLabel();
                 if (m.place == null) notes.add(arc + " marks no place: draw an arc from " + m.arc.getTarget().getLabel() + " into the place it should mark.");
@@ -3845,6 +3865,8 @@ public class Canvas extends JPanel {
                     json.append(",\n      \"arrival_mode\": \"random\"");
                 if (!element.getTokenFormat().isEmpty())
                     json.append(",\n      \"token_format\": \"").append(escapeJSON(element.getTokenFormat())).append("\"");
+                if (!element.getEventTriggerFile().isEmpty())
+                    json.append(",\n      \"event_trigger_file\": \"").append(escapeJSON(element.getEventTriggerFile())).append("\"");
                 
                 // A generator feeds one place; forks are a place's T_out, so no fork_behavior is saved.
             } else {
@@ -4117,6 +4139,7 @@ public class Canvas extends JPanel {
                 element.setRandomArrivals("random".equals(extractValue(block, "arrival_mode")));
                 String tokenFormat = extractValue(block, "token_format");
                 if (tokenFormat != null) element.setTokenFormat(tokenFormat);
+                element.setEventTriggerFile(extractValue(block, "event_trigger_file"));
                 
                 // Parse fork_behavior if present
                 if (block.contains("\"fork_behavior\"")) {
@@ -5111,6 +5134,14 @@ public class Canvas extends JPanel {
             }
         }
         
+        if (original.getType() == ProcessElement.Type.EVENT_GENERATOR) {
+            copy.setGeneratorRate(original.getGeneratorRate());
+            copy.setTokenVersion(original.getTokenVersion());
+            copy.setTokenFormat(original.getTokenFormat());
+            copy.setRandomArrivals(original.isRandomArrivals());
+            copy.setEventTriggerFile(original.getEventTriggerFile());
+        }
+
         // Copy Transition attributes
         if (original.getType() == ProcessElement.Type.TRANSITION) {
             copy.setNodeType(original.getNodeType());
