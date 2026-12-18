@@ -2996,7 +2996,7 @@ public class Canvas extends JPanel {
                     List<Arrow> wrongArcs = new ArrayList<>();
                     for (Arrow route : arrows) {
                         String value = route.getDecisionValue();
-                        if (route.getSource() == out.getTarget() && value != null && !value.trim().isEmpty() && !routesOn.contains(value.trim()))
+                        if (route.getSource() == out.getTarget() && value != null && !value.trim().isEmpty() && !routesOn.contains(value.trim()) && !"BUFFER_FULL".equals(value.trim()))
                             wrongArcs.add(route);
                     }
                     for (Arrow route : wrongArcs) {
@@ -3120,6 +3120,25 @@ public class Canvas extends JPanel {
                         gaps.add("The arrow from " + element.getLabel() + " to " + a.getTarget().getLabel() + " needs a guard: " + element.getLabel()
                             + " is a gateway, so it sends tokens only along arrows whose Decision Value matches the service's answer."
                             + " (Or set its Guard Condition to OTHERWISE.)");
+            // BUFFER_FULL is a reserved infrastructure outcome, not an obligatory
+            // business return. No explicit guard means the host drops the refused token.
+            int bufferFull = 0;
+            for (Arrow a : arrows) {
+                if (a.getSource() != element || !"BUFFER_FULL".equals(a.getDecisionValue())) continue;
+                bufferFull++;
+                if (!"GatewayNode".equals(element.getNodeType()) && !"XorNode".equals(element.getNodeType()))
+                    gaps.add("BUFFER_FULL must be an explicit guard on a GatewayNode or XorNode T_out: " + element.getLabel());
+                if (!"DECISION_EQUAL_TO".equals(a.getGuardCondition()))
+                    gaps.add("BUFFER_FULL requires an equality guard: " + element.getLabel());
+                ProcessElement target = a.getTarget();
+                boolean placeAfter = false;
+                if (target != null && target.getType() == ProcessElement.Type.TRANSITION && !"JoinNode".equals(target.getNodeType()))
+                    for (Arrow b : arrows)
+                        if (b.getSource() == target && b.getTarget() != null && b.getTarget().getType() == ProcessElement.Type.PLACE)
+                            placeAfter = true;
+                if (!placeAfter) gaps.add("BUFFER_FULL must lead to a single-input service T_in: " + element.getLabel());
+            }
+            if (bufferFull > 1) gaps.add("Only one explicit BUFFER_FULL route may leave " + element.getLabel() + " (no implicit fork).");
             int otherwise = 0;
             for (Arrow a : arrows) if (a.getSource() == element && GuardEditing.otherwise(a)) otherwise++;
             if (otherwise > 1) gaps.add("'" + element.getLabel() + "' has " + otherwise + " Otherwise arcs; a T_out can take only one when no other guard matches. Keep one.");

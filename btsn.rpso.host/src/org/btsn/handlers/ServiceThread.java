@@ -171,7 +171,12 @@ class ServiceThread implements Runnable {
 	private TreeMap<String, String> monitorSettingsMap = new TreeMap<String, String>();
 	private TreeMap<String, String> serviceMeasuresDBMap = new TreeMap<String, String>();
 
-	private BuildServiceAnalysisDatabase serviceMeasures = new BuildServiceAnalysisDatabase();
+	private BuildServiceAnalysisDatabase serviceMeasures;
+
+	// Separate T_out state for a refused arrival. It is not another service thread,
+	// does not own a reactor, and never executes a Place or participates in a join.
+	private final Object refusalRoutingLock = new Object();
+	private ServiceThread refusalRoutingContext;
 
 	protected XPathHelperCommon xph = new XPathHelperCommon();
 	private jsonLibrary jsonAttributes;
@@ -227,6 +232,7 @@ class ServiceThread implements Runnable {
 		}
 
 		try {
+			serviceMeasures = new BuildServiceAnalysisDatabase();
 			serviceHelper = new ServiceHelper();
 			nodeTypeProcessor = new TransitionHandler(this);
 			if (enablePetriNetInstrumentation) {
@@ -298,6 +304,7 @@ class ServiceThread implements Runnable {
                             return missing != null && missing.contains(attribute);
                         }
 					});
+					thread.setBufferFullHandler(this::handleBufferRefusal);
 					thread.start();
 					logger.info("EventReactor started successfully on attempt " + attempt);
 					break;
@@ -327,6 +334,100 @@ class ServiceThread implements Runnable {
 		} catch (Exception e) {
 			logger.error("Failed to initialize ServiceThread for channel: " + serviceChannel, e);
 			throw new RuntimeException("ServiceThread initialization failed", e);
+		}
+	}
+
+	/**
+	 * A detached routing context uses the SAME rule loading, T_out route collections
+	 * and publication path as the ordinary operation. No receiver, business invoker,
+	 * worker thread, database registration or join processing is started here.
+	 */
+	ServiceThread(String basePath, String place, String operation, EventPublisher publisher,
+	               PetriNetInstrumentationHelper instrumentation) {
+		this.basePath = basePath;
+		this.myServiceName = place;
+		this.myOperationName = operation;
+		this.eventPublisher = publisher;
+		this.petriNetHelper = instrumentation;
+	}
+
+	private EventReactor.BufferDisposition handleBufferRefusal(EventReactor.BufferRefusal refusal) {
+		// This lock is distinct from the reactor queue lock and the active invocation.
+		// The rejected packet is never handed to the operation's processing loop.
+		synchronized (refusalRoutingLock) {
+			if (isShutdown) return EventReactor.BufferDisposition.dropped("dropped: host shutting down");
+			if (refusalRoutingContext == null)
+				refusalRoutingContext = new ServiceThread(basePath, myServiceName, myOperationName, eventPublisher, petriNetHelper);
+			return refusalRoutingContext.routeBufferRefusal(refusal);
+		}
+	}
+
+	/** Called only in a detached context. Select an explicitly modelled T_out rule,
+	 * never an implicit alternative, and publish the same token without invoking the Place.
+	 */
+	EventReactor.BufferDisposition routeBufferRefusal(EventReactor.BufferRefusal refusal) {
+		String full = "dropped: the place's queue was full (capacity " + refusal.capacity + ")";
+		try {
+			incomingXMLPayLoad = refusal.packet;
+			outgoingXMLPayLoad = refusal.packet;
+			headerMap = xph.findMultipleXMLItems(refusal.packet, "//header/*");
+			attrMap = xph.findMultipleXMLItems(refusal.packet, "//joinAttribute/*");
+			serviceMap = xph.findMultipleXMLItems(refusal.packet, "//service/*");
+			monitorDataMap = xph.findMultipleXMLItems(refusal.packet, "//monitorData/*");
+			serviceName = serviceMap.get("serviceName");
+			operationName = serviceMap.get("operation");
+			ruleBaseVersion = headerMap.get("ruleBaseVersion");
+			phaseSequenceID = Integer.parseInt(headerMap.get("sequenceId"));
+			sequenceID = phaseSequenceID;
+			long notAfter = Long.parseLong(attrMap.get("notAfter"));
+			if (System.currentTimeMillis() > notAfter) return EventReactor.BufferDisposition.dropped(EXPIRED_REASON);
+			if (!myServiceName.equals(serviceName) || !myOperationName.equals(operationName)
+					|| !VersionConstants.getVersionFromSequenceId(phaseSequenceID).equals(ruleBaseVersion)
+					|| !ServiceLoader.getRuleVersion(ruleBaseVersion))
+				return EventReactor.BufferDisposition.dropped(full + "; invalid destination or rule version");
+
+			// A refused arrival has neither BUFFERED nor ENTER. Preserve its original
+			// generation record before consuming the generator stamp for the next hop.
+			if (petriNetHelper != null) petriNetHelper.recordBufferRefusal(phaseSequenceID, serviceName,
+					monitorDataMap, refusal.waiting, refusal.capacity, refusal.refusedAt);
+			monitorDataMap.put("eventGeneratorTimestamp", "0");
+			clearCompletedJoin(monitorDataMap);
+			monitorDataMap.put("eventArrivalTime", Long.toString(refusal.refusedAt));
+
+			nodeType = null;
+			returnAttributeName = null;
+			if (!useRuleBase(ruleBaseVersion)) return EventReactor.BufferDisposition.dropped(full + "; no installed routing rules");
+			getThisNodeType();
+			getThisServiceOperationParameters(serviceName, operationName);
+			// Initial live scope: ordinary single-input guarded T_out. A refused
+			// join input must not impersonate a completed join or a business result.
+			if (inputCollection.size() != 1 || !hasCanonicalBinding(serviceName, operationName, attrMap.get("attributeName"))
+					|| !("GatewayNode".equals(nodeType) || "XorNode".equals(nodeType)))
+				return EventReactor.BufferDisposition.dropped(full);
+			getNextService();
+			TreeMap<Integer,String> explicit = new TreeMap<>();
+			for (Map.Entry<Integer,String> guard : decisionValueCollection.entrySet())
+				if ("DECISION_EQUAL_TO".equals(nextServiceMap.get(guard.getKey())))
+					explicit.put(guard.getKey(), guard.getValue());
+			InfrastructureRouting.Decision decision = InfrastructureRouting.select(RoutingMemory.read(headerMap), refusal.outcome,
+					serviceName, operationName, System.currentTimeMillis(), notAfter,
+					nextServiceCollection, nextOperationCollection, explicit);
+			if (decision.status == InfrastructureRouting.Status.EXPIRED) return EventReactor.BufferDisposition.dropped(EXPIRED_REASON);
+			if (!decision.routes()) return EventReactor.BufferDisposition.dropped(full + "; " + decision.status.name());
+			int index = decision.index;
+			String next = nextServiceCollection.get(index), nextOp = nextOperationCollection.get(index);
+			decision.memory.writeTo(headerMap);
+			// Do not call setAttributeValidity: no service executed and the original
+			// business argument must remain intact. The normal binding maps its name.
+			long sentAt = System.currentTimeMillis();
+			if (!publishNextOperation(attrMap.get("attributeValue"), index, false, 0, notAfter))
+				return EventReactor.BufferDisposition.dropped(System.currentTimeMillis() > notAfter ? EXPIRED_REASON : full + "; publication failed");
+			if (petriNetHelper != null) petriNetHelper.recordInfrastructureRerouted(phaseSequenceID, serviceName,
+					next, nextOp, nodeType, refusal.outcome, sentAt);
+			return EventReactor.BufferDisposition.forwarded();
+		} catch (Exception failure) {
+			logger.warn("Could not route refused admission", failure);
+			return EventReactor.BufferDisposition.dropped(full + "; invalid routing context");
 		}
 	}
 
@@ -2807,6 +2908,14 @@ class ServiceThread implements Runnable {
 	 * @param branchNumber The fork branch number (1, 2, ...) or 0 for non-fork routing
 	 */
 	void callNextOperation(String val, int solutionIndex, boolean expired, int branchNumber) {
+		publishNextOperation(val, solutionIndex, expired, branchNumber, 0L);
+	}
+
+	/** Common publication path. A positive deadline is supplied by infrastructure
+	 * refusal routing and checked immediately before sending. Normal callers retain
+	 * the previous semantics and ignore the publication disposition.
+	 */
+	private boolean publishNextOperation(String val, int solutionIndex, boolean expired, int branchNumber, long deadline) {
 		if (nextServiceCollection.isEmpty()) {
 			// A workflow with no downstream route has reached its business end.
 			// Termination is local runtime semantics; it does not require MonitorService.
@@ -2814,12 +2923,12 @@ class ServiceThread implements Runnable {
 			logger.info("ORCHESTRATOR: WORKFLOW TERMINATION - No next services configured; token " +
 				terminatingTokenId + " terminates at " + serviceName);
 			instrumentTokenTerminate(terminatingTokenId, serviceName, nodeType);
-			return;
+			return false;
 		}
 
 		if (solutionIndex >= nextServiceCollection.size()) {
 			logger.warn("ORCHESTRATOR: Invalid solution index " + solutionIndex + " - workflow terminating");
-			return;
+			return false;
 		}
 
 		String nextServiceName = nextServiceCollection.get(solutionIndex);
@@ -2827,7 +2936,7 @@ class ServiceThread implements Runnable {
 		if ("SIGNAL".equals(nextServiceName)) {
 			// A Signal node: the token has ended here (recorded when it left the place); launch the process it names.
 			launchSignal(nextOperationName, val);
-			return;
+			return false;
 		}
 		String nextChannelName = nextChannelCollection.get(solutionIndex);
 		String nextPortNumber = nextPortCollection.get(solutionIndex);
@@ -2939,7 +3048,7 @@ class ServiceThread implements Runnable {
 			logger.info("ORCHESTRATOR: WORKFLOW TERMINATION - Next service is null; token " +
 				terminatingTokenId + " terminates at " + serviceName);
 			instrumentTokenTerminate(terminatingTokenId, serviceName, nodeType);
-			return;
+			return false;
 		}
 
 		try {
@@ -2955,6 +3064,7 @@ class ServiceThread implements Runnable {
 			// NOTE: Token exit recording (instrumentTokenExit) should be done by caller before calling this method
 			// This allows callers to control whether/when to record (e.g., fork children vs parent)
 
+			if (deadline > 0 && System.currentTimeMillis() > deadline) return false;
 			boolean published = eventPublisher.publishServiceEvent(nextServiceName, nextOperationName,
 					outgoingXMLPayLoad, nextChannelName, nextPortNumber, ruleBaseVersion, originalChannelId);
 			logger.info(
@@ -2965,9 +3075,11 @@ class ServiceThread implements Runnable {
 			} else {
 				logger.error("ORCHESTRATOR: Failed to publish to " + nextServiceName + " via EventPublisher");
 			}
+			return published;
 
 		} catch (Exception e) {
 			logger.error("ORCHESTRATOR: Failed to publish to " + nextServiceName + " via EventPublisher", e);
+			return false;
 		}
 	}
 

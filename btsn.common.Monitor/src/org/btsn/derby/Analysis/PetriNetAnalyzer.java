@@ -2423,6 +2423,19 @@ public class PetriNetAnalyzer {
                 logger.warn("Canonical reconstruction: failed tokens unavailable: " + e.getMessage());
             }
 
+            // Admission/refusal and successful reroute are observations, not Place
+            // executions or terminal failures. Count distinct recorded events.
+            try (PreparedStatement pstmt = conn.prepareStatement(
+                    "SELECT eventType, COUNT(*) AS n FROM (SELECT DISTINCT eventType, tokenId, timestamp, fromPlace, toPlace "
+                    + "FROM CONSOLIDATED_TRANSITION_FIRINGS WHERE workflowBase = ? AND eventType IN "
+                    + "('BUFFER_FULL', 'SERVICE_UNAVAILABLE', 'SERVICE_TIMEOUT', 'INVOCATION_FAILED', 'REROUTED')) AS events GROUP BY eventType")) {
+                pstmt.setInt(1, workflowBase);
+                ResultSet rs = pstmt.executeQuery();
+                while (rs.next()) analysis.infrastructureEvents.put(rs.getString("eventType"), rs.getInt("n"));
+            } catch (SQLException e) {
+                logger.warn("Canonical reconstruction: infrastructure events unavailable: " + e.getMessage());
+            }
+
             // Duplicate token numbers a place resolved: a different token renamed, or a repeat delivery discarded.
             String numbersSql =
                 "SELECT DISTINCT tokenId, fromPlace, detail, eventType FROM CONSOLIDATED_TRANSITION_FIRINGS " +
@@ -2627,6 +2640,12 @@ public class PetriNetAnalyzer {
         if (canonical.generatedWorkflows == 0) {
             report.append("   Root provenance: unavailable; recorded place visits remain measurable.\n\n");
         }
+        }
+        if (!canonical.infrastructureEvents.isEmpty()) {
+            report.append("INFRASTRUCTURE ROUTING OUTCOMES (not Place executions)\n");
+            for (Map.Entry<String, Integer> event : canonical.infrastructureEvents.entrySet())
+                report.append("   ").append(event.getKey()).append(": ").append(event.getValue()).append("\n");
+            report.append("\n");
         }
         report.append("2. LOGICAL PLACE EXECUTIONS\n");
         if (canonical.placeExecutions.isEmpty()) {
@@ -3137,6 +3156,7 @@ public class PetriNetAnalyzer {
         public int failedWorkflows;
         /** place -> reason -> tokens that failed there for that reason */
         public Map<String, Map<String, Integer>> failures = new TreeMap<>();
+        public Map<String, Integer> infrastructureEvents = new TreeMap<>();
         /** Duplicate numbers renamed at a place ("02 -> 04 at P3_Place"), and repeat deliveries discarded. */
         public List<String> renamedTokens = new ArrayList<>();
         public List<String> repeatDeliveries = new ArrayList<>();
@@ -3286,7 +3306,7 @@ public class PetriNetAnalyzer {
                                                           List<ServiceContribution> contributions) throws SQLException {
         List<Hop> sends = new ArrayList<>(), arrivals = new ArrayList<>();
         String sql = "SELECT tokenId, timestamp, placeName, toPlace, eventType FROM CONSOLIDATED_TRANSITION_FIRINGS " +
-                     "WHERE workflowBase = ? AND eventType IN ('EXIT', 'BUFFERED')";
+                     "WHERE workflowBase = ? AND eventType IN ('EXIT', 'BUFFERED', 'BUFFER_FULL', 'REROUTED')";
         try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setInt(1, workflowBase);
             ResultSet rs = pstmt.executeQuery();
@@ -3295,7 +3315,8 @@ public class PetriNetAnalyzer {
                 if (to == null || !to.endsWith("_Place")) continue;
                 int token = rs.getInt("tokenId");
                 long at = rs.getLong("timestamp");
-                if ("EXIT".equals(rs.getString("eventType"))) sends.add(new Hop(token, rs.getString("placeName"), to, at));
+                if ("EXIT".equals(rs.getString("eventType")) || "REROUTED".equals(rs.getString("eventType")))
+                    sends.add(new Hop(token, rs.getString("placeName"), to, at));
                 else arrivals.add(new Hop(token, null, to, at));
             }
         }
