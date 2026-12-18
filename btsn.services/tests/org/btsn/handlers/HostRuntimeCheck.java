@@ -30,7 +30,7 @@ import org.btsn.utils.XPathHelperCommon;
  * - Chunked transfer never cuts a multi-byte character.
  * - Packets a place cannot read are dropped and reported, and never stop it receiving.
  * - A remembered rule query answers exactly as jDREW does (second argument: a Service.ruleml to query).
- * - An operation's queue holds the larger of the host's default and the installed versions' buffers (QueueLimit).
+ * - An operation's queue uses the active model buffers (QueueLimit), with the host default as fallback.
  * - A completed join's numbers stop counting as waiting before its T_out publishes, so a child that comes
  *   straight back is admitted; a different token under a number still waiting is still dropped.
  */
@@ -593,8 +593,8 @@ public final class HostRuntimeCheck {
     }
 
     /**
-     * The T_in's buffer from each version's rules sizes the operation's shared queue: the host's default until the
-     * active versions together need more, then their total. A version is active while its lease (the latest notAfter
+     * The T_in's buffer from each version's rules sizes the operation's shared queue: the active versions' total,
+     * or the host default if none declares a buffer. A version is active while its lease (the latest notAfter
      * of its tokens that reached the operation) has not passed. Reinstalling a version replaces its buffer.
      */
     static void queueSizedByInstalledVersions() throws Exception {
@@ -614,9 +614,9 @@ public final class HostRuntimeCheck {
         check(QueueCapacity.capacity("P9_Place", "op", 5, now) == 5, "installed but no token yet: buffers not counted");
         QueueCapacity.renew("P9_Place", "op", "v001", later);
         QueueCapacity.renew("P9_Place", "op", "v002", later);
-        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 50, "10 + 20 active fit in the default 50: queue stays 50");
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 30, "10 + 20 active override the host default 50");
         QueueCapacity.renew("P9_Place", "op", "v003", later);
-        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 70, "10 + 20 + 40 active exceed the default: queue grows to 70");
+        check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 70, "10 + 20 + 40 active: shared queue grows to 70");
         QueueCapacity.install("P9_Place", "op", "v003", 40);
         check(QueueCapacity.capacity("P9_Place", "op", 50, now) == 70, "reinstalling a version does not count it twice");
         QueueCapacity.install("P9_Place", "op", "v003", 5);
@@ -653,13 +653,18 @@ public final class HostRuntimeCheck {
             QueueCapacity.installFromRuleFolder("P9_Place", "opq", "vmissing");
             QueueCapacity.renew("P9_Place", "opq", "vmissing", later);
             check(QueueCapacity.capacity("P9_Place", "opq", 50, now) == 60, "a version with no rule folder adds nothing");
+            QueueCapacity.install("P9_Place", "opq", "vqc9", 3);
+            check(QueueCapacity.capacity("P9_Place", "opq", 50, now) == 3, "an unconfigured version does not restore the default floor");
+            QueueCapacity.install("P9_Place", "opq", "vqc9", null);
+            check(QueueCapacity.capacity("P9_Place", "opq", 50, now) == 50, "without any declared buffer use the default");
         } finally {
             Files.deleteIfExists(folder.resolve("P9_Place" + RuleHandler.controlFileName));
             Files.deleteIfExists(folder);
             Files.deleteIfExists(folder.getParent());
         }
 
-        // The live queue: default 2; v001 needs 3 and v002 needs 2, each counting once its own tokens arrive.
+        // The live queue: default 50; v001 needs 3 and v002 needs 2, each counting once its own tokens arrive.
+        // This proves a model can reduce capacity, not merely increase it.
         QueueCapacity.clear();
         int port;
         try (DatagramSocket probe = new DatagramSocket(0)) { port = probe.getLocalPort(); }
@@ -669,11 +674,11 @@ public final class HostRuntimeCheck {
             reactor.setDropHandler((tokenId, place, reason) -> reasons.add(reason));
             java.lang.reflect.Field hostDefault = EventReactor.class.getDeclaredField("MAXQUEUE");
             hostDefault.setAccessible(true);
-            hostDefault.setInt(reactor, 2);
+            hostDefault.setInt(reactor, 50);
             reactor.setQueueOwner("P8_Place", "processToken");
             QueueCapacity.install("P8_Place", "processToken", "v001", 3);
             QueueCapacity.install("P8_Place", "processToken", "v002", 2);
-            check(reactor.getMaxQueueCapacity() == 2, "versions installed, no tokens yet: the host default");
+            check(reactor.getMaxQueueCapacity() == 50, "versions installed, no tokens yet: the host default");
             for (int i = 0; i < 4; i++) reactor.putScheduledToken(versioned(packet(1100001 + i * 100, "{}", false), "v001"));
             check(reactor.getMaxQueueCapacity() == 3, "v001's tokens arrived: capacity 3");
             check(reactor.getQueueSize() == 3, "capacity 3: three admitted, the fourth turned away");

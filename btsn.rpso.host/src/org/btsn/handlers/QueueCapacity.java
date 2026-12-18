@@ -10,9 +10,10 @@ import java.util.regex.Pattern;
 
 /**
  * The size of each operation's shared queue. Every version installed at an operation brings the buffer its model sets
- * on the operation's T_in (the QueueLimit fact in its rule fragment). The versions share one queue, which starts at
- * the host's default (maxQueue in loaderSettings.xml): the versions' buffers are taken from that default, and the
- * queue grows only when together they need more. Capacity is the larger of the default and the active versions' total.
+ * on the operation's T_in (the QueueLimit fact in its rule fragment). The versions share one queue whose capacity
+ * is the sum of active, explicitly declared buffers. The host's default (maxQueue in loaderSettings.xml) is a
+ * fallback only when no active version declares a buffer; it is not a minimum. An unconfigured version adds
+ * nothing to an explicit shared capacity. Changing capacity does not evict already admitted tokens.
  *
  * A version's buffer is active while it holds a lease on the operation. Each of its tokens arriving there renews the
  * lease to that token's notAfter, if later; when the lease passes, every token of the version at the operation has
@@ -92,13 +93,14 @@ final class QueueCapacity {
 		return total;
 	}
 
-	/** The operation's queue size: the larger of the host's default and the active versions' total. */
+	/** The operation's queue size: the active versions' declared total, or the host default when none is declared. */
 	static int capacity(String service, String operation, int hostDefault) {
 		return capacity(service, operation, hostDefault, System.currentTimeMillis());
 	}
 
 	static int capacity(String service, String operation, int hostDefault, long now) {
-		return (int) Math.min(MAX_CAPACITY, Math.max(hostDefault, activeTotal(service, operation, now)));
+		long declared = activeTotal(service, operation, now);
+		return (int) Math.min(MAX_CAPACITY, declared > 0 ? declared : hostDefault);
 	}
 
 	/** For checks only. */

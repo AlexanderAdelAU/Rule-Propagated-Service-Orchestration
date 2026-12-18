@@ -46,10 +46,9 @@ jobs:
         run: |
           set -euo pipefail
           export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
-          mkdir -p ci-dualbarber/host-template
-          cp -r btsn.rpso.host/{ServiceLoaderQueries,resources,PayLoad} ci-dualbarber/host-template/
-          sed -i 's/<maxQueue>50<\/maxQueue>/<maxQueue>1<\/maxQueue>/' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
-          grep -F '<maxQueue>1</maxQueue>' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          mkdir -p ci-dualbarber
+          # The real default remains 50: the model's QueueLimit=3 must override it.
+          grep -F '<maxQueue>50</maxQueue>' btsn.rpso.host/ServiceLoaderQueries/loaderSettings.xml
           launcher=btsn.petrinet.ProjectLoader/Dual_Barber_BuildAndRun.xml
           schedule_arg=("-Deg1.trigger.file=$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv")
           verify_mode="${{ matrix.mode }}"
@@ -67,7 +66,7 @@ jobs:
           # The desktop launcher deliberately leaves its JVMs running after collection.
           # Start in a separate process group; stop it only after the collection marker.
           setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
-            -Doutput.dir="$PWD/ci-dualbarber" -Dhost.template.dir="$PWD/ci-dualbarber/host-template" \
+            -Doutput.dir="$PWD/ci-dualbarber" \
             "${schedule_arg[@]}" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
             -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 -Darrival.seed=42 \
             > ci-dualbarber/launcher.log 2>&1 &

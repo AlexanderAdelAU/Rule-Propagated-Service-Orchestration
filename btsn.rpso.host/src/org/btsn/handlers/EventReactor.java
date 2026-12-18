@@ -634,7 +634,7 @@ public class EventReactor extends Thread {
 	private volatile String queueService, queueOperation;
 	public void setQueueOwner(String service, String operation) { queueService = service; queueOperation = operation; }
 
-	/** The queue's size now: the host's default (MAXQUEUE), or more when the active versions' buffers need it. */
+	/** The queue's size now: active model buffers, or the host default (MAXQUEUE) when none is declared. */
 	int queueCapacity() { return QueueCapacity.capacity(queueService, queueOperation, MAXQUEUE); }
 
 	/** An arriving token renews its version's lease on this queue until the token's notAfter (QueueCapacity). */
