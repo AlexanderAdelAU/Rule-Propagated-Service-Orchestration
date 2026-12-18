@@ -152,10 +152,12 @@ flowchart TB
   carry the buffer its model sets on that T_in (`QueueLimit`). A version's buffer counts while it
   holds a lease on the operation: each of its tokens arriving there extends the lease to that
   token's `notAfter`, so the buffer lapses once every token of the version there has passed its
-  lifetime, and the version's next token renews it. The active versions' buffers are taken from the
-  host's default (`maxQueue` in `loaderSettings.xml`), and the queue grows only when together they
-  need more: its capacity is the larger of the default and their total. A join may overflow it by
-  up to its capacity again, so it never holds more than twice that. Otherwise
+  lifetime, and the version's next token renews it. The active versions' declared buffers are
+  added to give the shared queue capacity. The host's default (`maxQueue` in `loaderSettings.xml`)
+  is a fallback only if no active version declares a positive buffer, not a minimum. A version with
+  no declared buffer adds nothing to an explicit shared capacity. A reduction does not evict tokens
+  already admitted; it constrains subsequent admissions. The existing join reserve allows a join
+  to admit its missing partners up to twice the current capacity. Otherwise
   it orders the queue by token number, so lower versions are served first: the static priority
   between versions. A token that has just left a completed join is served ahead of the others at
   the next operation only, so a workflow that has synchronised is not held behind new arrivals.

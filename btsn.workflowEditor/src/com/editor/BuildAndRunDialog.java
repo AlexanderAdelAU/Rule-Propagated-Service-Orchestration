@@ -54,7 +54,7 @@ public final class BuildAndRunDialog extends JDialog {
         GridBagConstraints c = new GridBagConstraints();
         c.insets = new Insets(4, 6, 4, 6); c.anchor = GridBagConstraints.WEST; c.fill = GridBagConstraints.HORIZONTAL;
         row(form, c, 0, "Process:", new JLabel(plan.processName));
-        tokens.setToolTipText("For generators that issue arrivals. A generator that sets the initial marking sends its tokens once.");
+        tokens.setToolTipText("For regular arrivals only. Selected event triggering files set their own counts; an initial marking is sent once.");
         row(form, c, 1, "Tokens per generator:", tokens);
         completion.setToolTipText("<html>How long each token may live. A token still moving after this is dropped and reported as expired.<br>"
             + "After the last token the run collects as soon as nothing moves, or once every lifetime has run out.<br>"
@@ -110,7 +110,8 @@ public final class BuildAndRunDialog extends JDialog {
         @Override public Class<?> getColumnClass(int column) { return column == 0 ? Boolean.class : column == 4 ? Integer.class : String.class; }
         @Override public boolean isCellEditable(int row, int column) {
             // An initial marking is sent once, so it has no interval.
-            return column == 0 || column == 3 || (column == 4 && !plan.joins.containsKey(runs.get(row).generatorId));
+            return column == 0 || column == 3 || (column == 4 && !plan.joins.containsKey(runs.get(row).generatorId)
+                && !plan.workloads.containsKey(runs.get(row).generatorId));
         }
         public Object getValueAt(int row, int column) {
             BuildAndRunGenerator.Run run = runs.get(row);
@@ -118,7 +119,8 @@ public final class BuildAndRunDialog extends JDialog {
                 case 0: return run.enabled;
                 case 1: return run.generatorId;
                 case 2: return plan.targets.get(run.generatorId) + "." + plan.operations.get(run.generatorId)
-                    + (plan.joins.containsKey(run.generatorId) ? " \u2014 initial marking: " + plan.joins.get(run.generatorId) + " tokens, once" : "");
+                    + (plan.joins.containsKey(run.generatorId) ? " \u2014 initial marking: " + plan.joins.get(run.generatorId) + " tokens, once"
+                        : plan.workloads.containsKey(run.generatorId) ? " \u2014 " + plan.workloads.get(run.generatorId) : "");
                 case 3: return run.version;
                 default: return run.intervalMs;
             }
@@ -150,6 +152,7 @@ public final class BuildAndRunDialog extends JDialog {
 
     private void refresh() {
         BuildAndRunGenerator.Options o = options();
+        tokens.setEnabled(o.enabled().stream().anyMatch(run -> !plan.joins.containsKey(run.generatorId) && !plan.workloads.containsKey(run.generatorId)));
         if (o.launcherName.isEmpty() || o.folder == null) { summary.setText("Enter a launcher name."); create.setEnabled(false); packages.setEnabled(false); return; }
         create.setEnabled(BuildAndRunGenerator.problems(plan, o).isEmpty());
         packages.setEnabled(create.isEnabled() && !BuildAndRunGenerator.packagedHosts(plan).isEmpty());

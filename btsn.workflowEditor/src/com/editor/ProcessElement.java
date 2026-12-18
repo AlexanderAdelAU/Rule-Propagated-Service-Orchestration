@@ -41,6 +41,7 @@ public class ProcessElement {
     private String generatorRate = "1000";  // Token generation rate in ms
     private String tokenVersion = "v001";   // Version prefix for generated tokens
     private boolean randomArrivals = false;
+    private String eventTriggerFile = ""; // named CSV in EventTriggeringFile/Workloads; blank: regular generated schedule
     private String tokenFormat = "";        // TokenFormats/<name>.json that fills each token's data; blank: the first place's service
     private String launchProcess = "";      // a Signal node: the process it launches (e.g. financial/Workflow/Loan_Compensation_Workflow)
     
@@ -327,6 +328,25 @@ public class ProcessElement {
      * Bar style: a filled bar along the element's long axis (rotated with it), and below it the element's name and,
      * for a transition, its role. An event generator is a green bar.
      */
+    int replayCaptionBottom(Graphics2D g2) {
+        if (type == Type.PLACE) {
+            FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 12));
+            int linesHeight = labelMaxWidth <= 0 ? fm.getHeight() : TextWrapper.wrap(label, fm, labelMaxWidth).totalHeight;
+            return y + height + 3 + linesHeight;
+        }
+        double rad = Math.toRadians(rotationAngle);
+        int bottom = (int) (y + height / 2 + height / 2.0 * Math.abs(Math.cos(rad))
+                + (barStyle ? getDrawWidth() : width) / 2.0 * Math.abs(Math.sin(rad)));
+        if (barStyle) {
+            FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 10));
+            return bottom + 4 + barCaption().size() * fm.getHeight();
+        }
+        if (type == Type.TRANSITION && label.matches("^(T_out|T_in|T)_.+")) return bottom;
+        FontMetrics fm = g2.getFontMetrics(new Font("SansSerif", Font.PLAIN, 12));
+        int linesHeight = labelMaxWidth <= 0 ? fm.getHeight() : TextWrapper.wrap(label, fm, labelMaxWidth).totalHeight;
+        return bottom + 3 + linesHeight;
+    }
+
     private void drawBar(Graphics2D g2, boolean selected) {
         int cx = x + width / 2;
         int cy = y + height / 2;
@@ -773,6 +793,9 @@ public class ProcessElement {
     public void setTokenVersion(String version) {
         this.tokenVersion = version;
     }
+
+    public String getEventTriggerFile() { return eventTriggerFile; }
+    public void setEventTriggerFile(String file) { eventTriggerFile = file == null ? "" : file.trim(); }
 
     public boolean isRandomArrivals() { return randomArrivals; }
     public void setRandomArrivals(boolean random) { randomArrivals = random; }

@@ -41,15 +41,24 @@ jobs:
           javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java
           xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" "${{ matrix.mode }}" | tee ci-dualbarber/editor.log
           test -f ci-dualbarber/editor-process.png
+      - name: Rebuild published model using the editor's unchanged dialog defaults
+        if: matrix.mode == 'published'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-dualbarber/editor-classes
+          ant -f btsn.workflowEditor/build.xml compile
+          cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+          javac -cp "$cp" -d ci-dualbarber/editor-classes btsn.workflowEditor/tests/com/editor/DualBarberEditorCheck.java btsn.workflowEditor/tests/com/editor/DiscardedReplayControlsCheck.java
+          xvfb-run -a timeout 90s java -Drpso.infrastructure=SingleHost -cp "ci-dualbarber/editor-classes:$cp" com.editor.DualBarberEditorCheck "$PWD" "$PWD/ci-dualbarber" published | tee ci-dualbarber/editor.log
       - name: Run two independent barber hosts with bounded queues
         shell: bash
         run: |
           set -euo pipefail
           export JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
-          mkdir -p ci-dualbarber/host-template
-          cp -r btsn.rpso.host/{ServiceLoaderQueries,resources,PayLoad} ci-dualbarber/host-template/
-          sed -i 's/<maxQueue>50<\/maxQueue>/<maxQueue>1<\/maxQueue>/' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
-          grep -F '<maxQueue>1</maxQueue>' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
+          mkdir -p ci-dualbarber
+          # The real default remains 50: the model's QueueLimit=3 must override it.
+          grep -F '<maxQueue>50</maxQueue>' btsn.rpso.host/ServiceLoaderQueries/loaderSettings.xml
           launcher=btsn.petrinet.ProjectLoader/Dual_Barber_BuildAndRun.xml
           schedule_arg=("-Deg1.trigger.file=$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv")
           verify_mode="${{ matrix.mode }}"
@@ -57,8 +66,9 @@ jobs:
             launcher=btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml
             verify_mode=random
             schedule_arg=()
+            cmp "$launcher" ci-dualbarber/Dual_Sleeping_Barber_BuildAndRun.xml
             cmp btsn.common/src/org/btsn/services/HaircutService.java btsn.services/tests/dualbarber/fixtures/HaircutService.java
-            cmp btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv btsn.services/tests/dualbarber/fixtures/overload.csv
+            cmp btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv btsn.services/tests/dualbarber/fixtures/overload.csv
           else
             cmp "$launcher" ci-dualbarber/Dual_Barber_BuildAndRun.xml
             cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Barber.json ci-dualbarber/Dual_Barber.json
@@ -67,7 +77,7 @@ jobs:
           # The desktop launcher deliberately leaves its JVMs running after collection.
           # Start in a separate process group; stop it only after the collection marker.
           setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
-            -Doutput.dir="$PWD/ci-dualbarber" -Dhost.template.dir="$PWD/ci-dualbarber/host-template" \
+            -Doutput.dir="$PWD/ci-dualbarber" \
             "${schedule_arg[@]}" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
             -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 -Darrival.seed=42 \
             > ci-dualbarber/launcher.log 2>&1 &
@@ -98,6 +108,10 @@ jobs:
           ant -noinput -f "$launcher" analyse 2>&1 | tee ci-dualbarber/analysis.log
           java -cp btsn.common/lib/derby.jar btsn.services/tests/dualbarber/ExportBarberEvents.java btsn.common.Monitor/ServiceAnalysisDataBase ci-dualbarber/events.tsv
           python3 btsn.services/tests/dualbarber/verify.py ci-dualbarber "$verify_mode" | tee ci-dualbarber/verification.log
+          if [[ "${{ matrix.mode }}" == published ]]; then
+            cp="btsn.workflowEditor/build:btsn.common/lib/json-simple-1.1.1.jar:btsn.workflowEditor/lib/*"
+            xvfb-run -a timeout 90s java -cp "ci-dualbarber/editor-classes:$cp" com.editor.DiscardedReplayControlsCheck "$PWD" "$PWD/ci-dualbarber/analysis.log"
+          fi
       - name: Upload live run evidence
         if: always()
         uses: actions/upload-artifact@v7

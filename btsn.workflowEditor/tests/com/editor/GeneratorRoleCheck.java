@@ -88,6 +88,46 @@ public final class GeneratorRoleCheck {
                     && !BuildAndRunGenerator.launcherXml(dplan, dplan.defaults).contains(".data\""), "Launcher does not name the token data file");
                 check(BuildAndRunGenerator.summary(dplan, dplan.defaults).stream().anyMatch(l -> l.startsWith("Data     every token from " + arrivals.getId() + " takes its data from PaymentService.json")), "Summary has no data line");
                 arrivals.setTokenFormat("");
+
+                // Published Barber: actual model selection survives Open/Save and Build reuses the authored file.
+                File barberFile = new File(common, "ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json");
+                Canvas barber = load(barberFile);
+                ProcessElement customer = barber.findEventGeneratorByLabel("EVENT_GENERATOR");
+                String schedule = "Dual_Sleeping_Barber_Overload.csv";
+                check(schedule.equals(customer.getEventTriggerFile()) && customer.getTokenFormat().isEmpty()
+                    && customer.isRandomArrivals(), "Published generator choices");
+                check(barber.eventTriggerFiles().contains(schedule), "Schedule not offered in editor");
+                EditorFrame barberAttrs = new EditorFrame(barber); barberAttrs.updateSelection(customer);
+                check(comboSelected(barberAttrs, schedule), "Event triggering file not selected in attributes");
+                Canvas barberReloaded = new Canvas(); barberReloaded.setDefinitionLocation(barberFile); barberReloaded.loadFromJSON(barber.saveToJSON());
+                check(schedule.equals(barberReloaded.findEventGeneratorByLabel("EVENT_GENERATOR").getEventTriggerFile()), "Schedule lost on round trip");
+                BuildAndRunGenerator.Plan bp = BuildAndRunGenerator.plan(barberReloaded, barberFile);
+                check(bp.problems.isEmpty() && schedule.equals(bp.workloads.get(customer.getId())), "Workload plan: " + bp.problems);
+                BuildAndRunDialog bd = new BuildAndRunDialog(null, bp);
+                try {
+                    check(!bd.tokens.isEnabled() && !bd.generators.isCellEditable(0, 4), "CSV must control counts and intervals");
+                    check(BuildAndRunGenerator.summary(bp, bp.defaults).stream().anyMatch(l -> l.startsWith("Reuse") && l.contains(schedule)), "Summary must show reused schedule");
+                    Path csv = bp.schedule(bp.defaults, bp.defaults.runs.get(0)).toPath();
+                    String before = Files.readString(csv);
+                    check(before.equals("0,0,1\n1000,0,20\n25000,0,1\n"), "Unexpected workload");
+                    Path temp = Files.createTempDirectory("barber-build");
+                    try {
+                        bp.defaults.folder = temp.toFile();
+                        bp.defaults.launcherName = "BarberScheduleCheck.xml";
+                        bp.defaults.tokens = 1;
+                        File built = BuildAndRunGenerator.write(bp, bp.defaults);
+                        String rebuilt = Files.readString(built.toPath());
+                        check(rebuilt.contains("EventTriggeringFile/Workloads/" + schedule), "Generated launcher lost schedule");
+                        check(rebuilt.contains("name=\"eg1.tokens\" value=\"22\""), "Generated launcher must fire every CSV arrival despite regular count of 1");
+                        check(before.equals(Files.readString(csv)), "Build overwrote authored schedule");
+                        Files.delete(built.toPath());
+                    } finally { Files.deleteIfExists(temp); }
+                } finally { bd.dispose(); }
+                customer.setEventTriggerFile("missing.csv");
+                check(!BuildAndRunGenerator.plan(barber, barberFile).problems.isEmpty(), "Missing schedule must block Build");
+                customer.setEventTriggerFile("");
+                check(BuildAndRunGenerator.plan(barber, barberFile).workloads.isEmpty(), "Regular arrivals should still work");
+
                 // An older process's token_data is dropped when it is opened.
                 Canvas older = new Canvas(); older.setDefinitionLocation(tutorial);
                 older.loadFromJSON(open.saveToJSON().replace("\"token_version\": \"v001\"", "\"token_version\": \"v001\", \"token_data\": \"PaymentService\""));
@@ -179,6 +219,13 @@ public final class GeneratorRoleCheck {
             if (c instanceof Container) result.addAll(fields((Container) c));
         }
         return result;
+    }
+    private static boolean comboSelected(Container parent, String selection) {
+        for (Component c : parent.getComponents()) {
+            if (c instanceof JComboBox && selection.equals(((JComboBox<?>)c).getSelectedItem())) return true;
+            if (c instanceof Container && comboSelected((Container)c, selection)) return true;
+        }
+        return false;
     }
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
 }

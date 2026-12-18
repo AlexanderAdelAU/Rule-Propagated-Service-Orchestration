@@ -696,7 +696,7 @@ CROSS-VERSION PRIORITY ANALYSIS
  INFO [main] (?:?) - Generated priority analysis report
 
 </script>
-<script src="replay.js?v=0a656baf"></script>
+<script src="replay.js?v=c9ec6339"></script>
 <script>
 "use strict";
 // ---------------- Player ----------------
@@ -945,28 +945,31 @@ function render() {
     const vers = Object.keys(ended[term]).sort(), perRow = 4;
     vers.forEach((v, i) => {
       const row = Math.floor(i / perRow), col = i % perRow, n = Math.min(perRow, vers.length - row * perRow);
-      const x = c.x + Math.round((col - (n - 1) / 2) * 32), y = c.y + e.height / 2 + 18 + row * 37;
+      const x = c.x + Math.round((col - (n - 1) / 2) * 32), y = outcomeMarkerY(e) + row * 37;
       drawDot(x, y, 12, VERSION_COLORS[v] || "#888", 0.16);
       text(tokenLayer, x, y + 20, String(ended[term][v]), { size: 11, bold: true, anchor: "middle", fill: "#2d2d2d" });
     });
   }
-  // Persistent terminal failures: one crossed marker and count at the recorded failure location.
-  const discarded = discardedCountsAt(R, now);
-  for (const [location, count] of discarded) {
-    const e = T.byId.get(location), c = T.center(location);
-    if (!e || !c) continue; // still included in the total below if no diagram element maps to this record
-    const x = c.x + (ended[location] ? 85 : 0), y = c.y + e.height / 2 + 18;
-    el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
-    el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#a33b35","stroke-width":1.8}, tokenLayer);
-    text(tokenLayer, x, y + 20, count + " discarded", {size:11,bold:true,anchor:"middle",fill:"#a33b35"});
-  }
+  // Recorded outcome totals are kept below the labels and never treated as queued tokens.
+  const discarded = discardedCountsAt(R, now), refused = refusalCountsAt(R, now);
+  const drawOutcomes = (counts, color, suffix, failure) => {
+    for (const [id, count] of counts) {
+      const e = T.byId.get(id), c = T.center(id);
+      if (!e || !c) continue;
+      const x = c.x, y = outcomeMarkerY(e)
+        + (ended[id] ? 37 * Math.ceil(Object.keys(ended[id]).length / 4) : 0)
+        + (failure && refused.has(id) ? 37 : 0);
+      el("circle", {cx:x,cy:y,r:7,fill:"none",stroke:color,"stroke-width":1.8}, tokenLayer);
+      el("path", {d:`M ${x-4} ${y-4} l 8 8 m -8 0 l 8 -8`,stroke:color,"stroke-width":1.8}, tokenLayer);
+      text(tokenLayer, x, y + 20, count + suffix, {size:11,bold:true,anchor:"middle",fill:color});
+    }
+  };
+  drawOutcomes(refused, "#b76b08", " refused", false);
+  drawOutcomes(discarded, "#a33b35", " discarded", true);
   const spread = spreadOverlapping(moving);
   spread.forEach((p, i) => {
     const s = moving[i].s;
-    if (s.phase === PH.REFUSED) {
-      el("circle", {cx:p.x,cy:p.y,r:7,fill:"none",stroke:"#d97706","stroke-width":2}, tokenLayer);
-      el("path", {d:`M ${p.x-4} ${p.y-4} l 8 8 m -8 0 l 8 -8`,stroke:"#d97706","stroke-width":1.5}, tokenLayer);
-    } else drawDot(p.x, p.y, 12, VERSION_COLORS[s.ver] || "#888", 0.16);
+    drawDot(p.x, p.y, 12, VERSION_COLORS[s.ver] || "#888", 0.16);
     if (picked(s)) ring(p.x, p.y, 11);
   });
   // A fork whose lifetime ran out: a grey ring that fades where it went out.

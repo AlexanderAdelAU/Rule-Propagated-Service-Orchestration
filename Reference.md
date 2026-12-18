@@ -1559,9 +1559,9 @@ within the host, which remains available for subsequent tokens.
 
 **Buffer** on a T_in is how many tokens this version needs its operation to be
 able to hold waiting. Every version deployed to an operation shares one queue.
-The queue starts at the host's default (`maxQueue` in `loaderSettings.xml`,
-50), and the buffers of versions with live tokens there are taken from it; the
-queue grows only when together they need more. A version's buffer counts from
+The queue's capacity is the total of the buffers of the versions with live
+tokens there. The host's default (`maxQueue` in `loaderSettings.xml`, 50) is
+used only when none of them declares a buffer. A version's buffer counts from
 the arrival of its first token there until every one of its tokens there has
 passed its lifetime (`notAfter`). A full queue refuses admission, subject to the existing join reserve. An explicit `BUFFER_FULL` equality guard on the Place's Gateway/XOR T_out can route the original token to one compatible single-input alternate through the normal control path; otherwise it is turned away and reported. See [model-defined infrastructure routing](docs/infrastructure-routing/README.md). Choose buffers from what the Node can sustain: there is no
 other upper limit. See Queueing in [Inside an orchestration host](Architecture.md#inside-an-orchestration-host).

@@ -115,6 +115,7 @@ public class Canvas extends JPanel {
     // Accumulated terminated tokens: Terminate node label -> list of token states
     private Map<String, List<TokenAnimState>> terminatedTokenStates = new HashMap<>();
     private Map<String, Integer> discardedCounts = java.util.Collections.emptyMap();
+    private Map<String, Integer> refusalCounts = java.util.Collections.emptyMap();
     
     // Zoom support
     private double zoomScale = 1.0;
@@ -1983,7 +1984,7 @@ public class Canvas extends JPanel {
         }
         
         // Draw animated tokens on top of everything
-        if (!animatedTokenStates.isEmpty() || !discardedCounts.isEmpty()) {
+        if (!animatedTokenStates.isEmpty() || !discardedCounts.isEmpty() || !refusalCounts.isEmpty()) {
             drawAnimatedTokens(g2);
         }
         g2.dispose();
@@ -2000,12 +2001,12 @@ public class Canvas extends JPanel {
         // Draw accumulated terminated tokens at Terminate nodes
         drawTerminatedTokens(g2);
         drawDiscardedTokens(g2);
+        drawRefusedTokens(g2);
         
         // Keep moving and in-place tokens individual. Completed tokens are rendered once per version at
         // their destination with a count, rather than spread into an ever-growing row of circles.
         List<Point> positions = new ArrayList<>();
         List<Color> colors = new ArrayList<>();
-        List<TokenAnimState> movingStates = new ArrayList<>();
         for (TokenAnimState state : animatedTokenStates.values()) {
             // Skip tokens that aren't visible yet or are buffered
             if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN) {
@@ -2023,30 +2024,48 @@ public class Canvas extends JPanel {
             if (pos != null) {
                 positions.add(pos);
                 colors.add(tokenColors.getOrDefault(state.tokenId, getVersionColor(state.version)));
-                movingStates.add(state);
             }
         }
         List<Point> spread = spreadOverlapping(positions);
         for (int i = 0; i < spread.size(); i++) {
             Point p = spread.get(i);
-            TokenAnimState state = movingStates.get(i);
-            if (state.phase == Phase.REFUSED_AT_TIN || state.phase == Phase.REFUSAL_FAILED) {
-                Graphics2D marker = (Graphics2D) g2.create();
-                try {
-                    marker.setStroke(new BasicStroke(1.5f));
-                    if (state.phase == Phase.REFUSED_AT_TIN) {
-                        marker.setColor(new Color(0xd97706));
-                        marker.drawOval(p.x - 7, p.y - 7, 14, 14);
-                        marker.drawLine(p.x - 4, p.y - 4, p.x + 4, p.y + 4);
-                        marker.drawLine(p.x - 4, p.y + 4, p.x + 4, p.y - 4);
-                    } else {
-                        int r = 6 + (int) Math.round(6 * state.progress);
-                        marker.setColor(new Color(127, 140, 141, (int) Math.round(255 * (1 - state.progress))));
-                        marker.drawOval(p.x - r, p.y - r, 2 * r, 2 * r);
-                    }
-                } finally { marker.dispose(); }
-            } else drawToken(g2, p.x, p.y, colors.get(i));
+            drawToken(g2, p.x, p.y, colors.get(i));
         }
+    }
+
+    // Cumulative admission refusals are separate from final discards. Both are recorded outcomes,
+    // not active tokens, and remain visible until playback is rewound.
+    private void drawRefusedTokens(Graphics2D g2) {
+        drawOutcomeCounts(g2, refusalCounts, new Color(0xb76b08), " refused", false);
+    }
+
+    static int outcomeMarkerY(Graphics2D g2, ProcessElement element) {
+        return element.replayCaptionBottom(g2) + 13;
+    }
+
+    private void drawOutcomeCounts(Graphics2D g2, Map<String, Integer> counts, Color color, String suffix, boolean discarded) {
+        Graphics2D marker = (Graphics2D) g2.create();
+        try {
+            marker.setFont(new Font("SansSerif", Font.BOLD, 11));
+            marker.setStroke(new BasicStroke(1.8f));
+            marker.setColor(color);
+            for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+                ProcessElement element = findElementByIdOrLabel(entry.getKey());
+                if (element == null) continue;
+                Point center = getElementCenter(element);
+                int x = center.x, y = outcomeMarkerY(marker, element);
+                // Rare combined outcomes at the same node: place them on separate rows.
+                List<TokenAnimState> completed = terminatedTokenStates.get(entry.getKey());
+                if (completed != null && !completed.isEmpty())
+                    y += 37 * ((terminatedCountsByVersion(completed).size() + 3) / 4);
+                if (discarded && refusalCounts.containsKey(entry.getKey())) y += 37;
+                marker.drawOval(x - 7, y - 7, 14, 14);
+                marker.drawLine(x - 4, y - 4, x + 4, y + 4);
+                marker.drawLine(x - 4, y + 4, x + 4, y - 4);
+                String label = entry.getValue() + suffix;
+                marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
+            }
+        } finally { marker.dispose(); }
     }
 
     /** Tokens within a few pixels of each other are spread 12 px apart, centred on where they were. */
@@ -2190,25 +2209,7 @@ public class Canvas extends JPanel {
      */
     // Terminal outcomes are accumulated outside the active token/queue state.
     private void drawDiscardedTokens(Graphics2D g2) {
-        Graphics2D marker = (Graphics2D) g2.create();
-        try {
-            marker.setFont(new Font("SansSerif", Font.BOLD, 11));
-            marker.setStroke(new BasicStroke(1.8f));
-            marker.setColor(new Color(0xA33B35));
-            for (Map.Entry<String, Integer> entry : discardedCounts.entrySet()) {
-                ProcessElement element = findElementByIdOrLabel(entry.getKey());
-                if (element == null) continue;
-                Point center = getElementCenter(element);
-                int x = center.x, y = center.y + element.getHeight() / 2 + 18;
-                // When the same transition also terminates successful tokens, keep the symbols apart.
-                if (terminatedTokenStates.containsKey(entry.getKey())) x += 85;
-                marker.drawOval(x - 7, y - 7, 14, 14);
-                marker.drawLine(x - 4, y - 4, x + 4, y + 4);
-                marker.drawLine(x - 4, y + 4, x + 4, y - 4);
-                String label = entry.getValue() + " discarded";
-                marker.drawString(label, x - marker.getFontMetrics().stringWidth(label) / 2, y + 20);
-            }
-        } finally { marker.dispose(); }
+        drawOutcomeCounts(g2, discardedCounts, new Color(0xA33B35), " discarded", true);
     }
 
     private void drawTerminatedTokens(Graphics2D g2) {
@@ -2232,7 +2233,7 @@ public class Canvas extends JPanel {
                 if (terminateNode == null) continue;
 
                 Point center = getElementCenter(terminateNode);
-                int markerY = center.y + terminateNode.getHeight() / 2 + 18;
+                int markerY = outcomeMarkerY(g2, terminateNode);
                 int index = 0;
                 for (Map.Entry<String, Integer> count : counts.entrySet()) {
                     int row = index / maxPerRow;
@@ -2308,11 +2309,6 @@ public class Canvas extends JPanel {
                 }
                 break;
                 
-            case REFUSED_AT_TIN:
-            case REFUSAL_FAILED:
-                ProcessElement refusedAt = findTransitionByLabel(state.tInId);
-                return refusedAt == null ? null : getElementCenter(refusedAt);
-
             case BUFFERED_AT_TIN:
                 // Buffered tokens are drawn separately by drawBufferedTokensAtTIn
                 return null;
@@ -2344,7 +2340,6 @@ public class Canvas extends JPanel {
                 if (fromPlaceToTout != null && tOutDest != null) return travelAlong(fromPlaceToTout, tOutDest, state.progress);
                 break;
                 
-            case REROUTING_TO_TIN:
             case TRAVELING_TO_NEXT_TIN:
                 // Interpolate from T_out to next T_in - follow arrow path if it has waypoints
                 // Try using fromElementId/toElementId first (more reliable)
@@ -2700,6 +2695,7 @@ public class Canvas extends JPanel {
         this.animatedTokenStates = states != null ? states : new HashMap<>();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         repaint();
     }
     
@@ -2723,6 +2719,7 @@ public class Canvas extends JPanel {
         this.tokenColors = colors != null ? colors : new HashMap<>();
         this.tInBufferStates = bufferStates != null ? bufferStates : new HashMap<>();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         
         // Accumulate terminated tokens by terminate node
         this.terminatedTokenStates.clear();
@@ -2746,6 +2743,14 @@ public class Canvas extends JPanel {
      * Set animation state from an AnimationSnapshot (single source of truth).
      * This is the preferred method - use animator.getAnimationSnapshotAt(time) to get the snapshot.
      */
+    Map<String, Integer> displayedDiscardedCounts() {
+        return new java.util.TreeMap<>(discardedCounts);
+    }
+
+    Map<String, Integer> displayedRefusalCounts() {
+        return new java.util.TreeMap<>(refusalCounts);
+    }
+
     public void setAnimationSnapshot(AnimationSnapshot snapshot, Map<String, Color> colors) {
         if (snapshot == null) {
             clearAnimatedTokens();
@@ -2753,6 +2758,7 @@ public class Canvas extends JPanel {
         }
         setAnimationState(snapshot.tokenStates, colors, snapshot.bufferStates);
         this.discardedCounts = snapshot.discardedCounts;
+        this.refusalCounts = snapshot.refusalCounts;
         repaint();
     }
     
@@ -2763,6 +2769,7 @@ public class Canvas extends JPanel {
         // Convert to new format - just put tokens at places
         this.animatedTokenStates.clear();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         this.tokenColors = colors != null ? colors : new HashMap<>();
         repaint();
     }
@@ -2776,6 +2783,7 @@ public class Canvas extends JPanel {
         this.tInBufferStates.clear();
         this.terminatedTokenStates.clear();
         this.discardedCounts = java.util.Collections.emptyMap();
+        this.refusalCounts = java.util.Collections.emptyMap();
         repaint();
     }
     
@@ -2981,6 +2989,21 @@ public class Canvas extends JPanel {
         java.io.File common = serviceRegistry.common() != null ? serviceRegistry.common() : ServiceRegistry.findCommon(definitionLocation);
         java.io.File folder = common == null ? null : new java.io.File(common.getParentFile(), "btsn.common.eventgenerators/TokenFormats");
         return folder != null && folder.isDirectory() ? folder : null;
+    }
+
+    /** Authored schedules live apart from launcher-generated CSVs, which Build may replace. */
+    public java.io.File eventTriggerFolder() {
+        java.io.File common = serviceRegistry.common() != null ? serviceRegistry.common() : ServiceRegistry.findCommon(definitionLocation);
+        return common == null ? null : new java.io.File(common.getParentFile(), BuildAndRunGenerator.WORKLOAD_FOLDER);
+    }
+
+    public List<String> eventTriggerFiles() {
+        List<String> names = new ArrayList<>();
+        java.io.File folder = eventTriggerFolder();
+        java.io.File[] files = folder == null ? null : folder.listFiles(f -> f.isFile() && BuildAndRunGenerator.isWorkloadName(f.getName()));
+        if (files != null) for (java.io.File f : files) names.add(f.getName());
+        java.util.Collections.sort(names);
+        return names;
     }
 
     /** The token formats a generator can use: btsn.common.eventgenerators/TokenFormats/<name>.json, without Default. */
@@ -3695,6 +3718,11 @@ public class Canvas extends JPanel {
             if (generator.getType() != ProcessElement.Type.EVENT_GENERATOR) continue;
             GeneratorRole role = generatorRole(generator);
             notes.addAll(role.problems);
+            if (!generator.getEventTriggerFile().isEmpty()) {
+                String issue = BuildAndRunGenerator.workloadProblem(eventTriggerFolder(), generator.getEventTriggerFile());
+                if (role.marking()) notes.add(generator.getLabel() + ": an initial marking cannot use an arrival schedule.");
+                else if (issue != null) notes.add(generator.getLabel() + ": " + issue);
+            }
             for (Mark m : role.marks) {
                 String arc = generator.getLabel() + " \u2192 " + m.arc.getTarget().getLabel();
                 if (m.place == null) notes.add(arc + " marks no place: draw an arc from " + m.arc.getTarget().getLabel() + " into the place it should mark.");
@@ -3845,6 +3873,8 @@ public class Canvas extends JPanel {
                     json.append(",\n      \"arrival_mode\": \"random\"");
                 if (!element.getTokenFormat().isEmpty())
                     json.append(",\n      \"token_format\": \"").append(escapeJSON(element.getTokenFormat())).append("\"");
+                if (!element.getEventTriggerFile().isEmpty())
+                    json.append(",\n      \"event_trigger_file\": \"").append(escapeJSON(element.getEventTriggerFile())).append("\"");
                 
                 // A generator feeds one place; forks are a place's T_out, so no fork_behavior is saved.
             } else {
@@ -4117,6 +4147,7 @@ public class Canvas extends JPanel {
                 element.setRandomArrivals("random".equals(extractValue(block, "arrival_mode")));
                 String tokenFormat = extractValue(block, "token_format");
                 if (tokenFormat != null) element.setTokenFormat(tokenFormat);
+                element.setEventTriggerFile(extractValue(block, "event_trigger_file"));
                 
                 // Parse fork_behavior if present
                 if (block.contains("\"fork_behavior\"")) {
@@ -5111,6 +5142,14 @@ public class Canvas extends JPanel {
             }
         }
         
+        if (original.getType() == ProcessElement.Type.EVENT_GENERATOR) {
+            copy.setGeneratorRate(original.getGeneratorRate());
+            copy.setTokenVersion(original.getTokenVersion());
+            copy.setTokenFormat(original.getTokenFormat());
+            copy.setRandomArrivals(original.isRandomArrivals());
+            copy.setEventTriggerFile(original.getEventTriggerFile());
+        }
+
         // Copy Transition attributes
         if (original.getType() == ProcessElement.Type.TRANSITION) {
             copy.setNodeType(original.getNodeType());

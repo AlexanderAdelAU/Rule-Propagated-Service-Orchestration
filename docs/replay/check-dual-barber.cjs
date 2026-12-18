@@ -13,12 +13,13 @@ const events = parseEvents(run,T), R = buildTimeline(events,T);
 const count = type => events.filter(e=>e.type===type).length;
 for (const [type,n] of Object.entries({GENERATED:22,BUFFERED:9,ENTER:9,TERMINATE:9,BUFFER_FULL:26,REROUTED:13,FAILED:13})) assert.equal(count(type),n,type);
 assert.equal(R.cutoff,0);
-assert.equal(R.segs.filter(s=>s.infrastructure).length,13);
-assert.equal(R.segs.filter(s=>s.phase===PH.REFUSED).length,26);
-for (const e of events.filter(e=>e.type==="FAILED")) {
-  const segs=R.segs.filter(s=>s.tok===e.token);
-  assert.ok(segs.some(s=>s.phase===PH.EXPIRED),e.token+" final failure not shown");
-  assert.ok(!segs.some(s=>s.phase===PH.AT_PLACE||s.phase===PH.TO_PLACE||s.phase===PH.BUFFERED),e.token+" fictitious visit or queue");
+// Refusals, reroutes and discards are counted, not drawn: a customer who was refused everywhere is never drawn.
+for (const e of events.filter(e=>e.type==="FAILED"))
+  assert.equal(R.segs.filter(s=>s.tok===e.token).length,0,e.token+" discarded customer drawn");
+// A customer served after a reroute is drawn only from its recorded arrival at the barber who took it.
+for (const e of events.filter(e=>e.type==="REROUTED")) {
+  const served=events.find(x=>x.token===e.token&&x.type==="BUFFERED");
+  if (served) assert.ok(R.segs.filter(s=>s.tok===e.token).every(s=>s.s>=served.t),e.token+" drawn before its arrival");
 }
 assert.equal(workflowTimings(events,T).rows.length,22);
 const final = discardedCountsAt(R,R.end);
@@ -29,6 +30,13 @@ assert.deepEqual([...final.values()].sort((a,b)=>a-b),[6,7]);
 assert.deepEqual([...final.entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_out_P1",7],["T_out_P2",6]]);
 assert.ok([...final.keys()].every(id=>T.isTOut(T.byId.get(id))));
 assert.equal(discardedCountsAt(R,R.start).size,0,"rewind clears discards");
+assert.deepEqual([...refusalCountsAt(R,R.end).entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_in_P1",13],["T_in_P2",13]]);
+assert.deepEqual([...refusalCountsAt(R,(R.start+R.end)/2).entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_in_P1",13],["T_in_P2",13]]);
+assert.equal(refusalCountsAt(R,R.start).size,0,"rewind clears refusals");
+for (const id of ["T_in_P1","T_out_P1","End_1","T_in_P2","T_out_P2","End_2"]) {
+  const e=T.byId.get(id);
+  if(e) assert.ok(outcomeMarkerY(e)-7>e.y+e.height+14,"marker must clear caption");
+}
 const f=events.find(e=>e.type==="FAILED");
 const before=discardedCountsAtRecordedTime(R,f.t-1);
 assert.equal(before.size,0,"refusals do not count as terminal failures");

@@ -86,6 +86,7 @@ public class TokenAnimator {
     private List<MarkingEvent> events = new ArrayList<>();
     // Terminal failures only, unique by token within the recorded run. Not active animation segments.
     private final List<MarkingEvent> discardedEvents = new ArrayList<>();
+    private final List<MarkingEvent> refusalEvents = new ArrayList<>();
     private List<AnimationSegment> segments = new ArrayList<>();
     private long startTime = Long.MAX_VALUE;
     private long endTime = Long.MIN_VALUE;
@@ -503,9 +504,12 @@ public class TokenAnimator {
         // Sort events by timestamp
         Collections.sort(events);
         discardedEvents.clear();
+        refusalEvents.clear();
         Set<String> discardedIds = new HashSet<>();
-        for (MarkingEvent e : events)
+        for (MarkingEvent e : events) {
             if (e.isFailed() && discardedIds.add(e.tokenId)) discardedEvents.add(e);
+            if (e.isBufferFull()) refusalEvents.add(e);
+        }
         
         // Generate animation segments from events
         generateSegments();
@@ -1408,16 +1412,7 @@ public class TokenAnimator {
             && placeToTIn.get(firstEnterOrBuffered.placeId) != null;
         
         if (firstEnterOrBuffered != null && firstEnterOrBuffered.isBufferFull() && generatedEvent != null && !forkBeforeFirstEnter) {
-            // A refusal is an admission outcome, not a wait in the queue or a service visit.
-            // Like browser replay, follow the recorded initial arrival directly to its T_in.
-            String tIn = placeToTIn.get(firstEnterOrBuffered.placeId);
-            String eg = generatedEvent.transitionId;
-            if (tIn != null && eg != null && elementPositions.containsKey(eg)
-                    && firstEnterOrBuffered.timestamp > generatedEvent.timestamp) {
-                segments.add(new AnimationSegment(tokenId, version, Phase.TRAVELING_TO_TIN,
-                    generatedEvent.timestamp, firstEnterOrBuffered.timestamp,
-                    firstEnterOrBuffered.placeId, tIn, null, eg, tIn, null, eg));
-            }
+            // A customer refused on arrival is counted at that T_in (refusalCountsAtRecordedTime), not drawn.
         } else if (isChild && forkEvent != null && forkBeforeFirstEnter) {
             // Child token with FORK that comes before first ENTER: animate from fork point to destination
             // IMPORTANT: The FORK event's toPlace is often wrong (just the fork location label like "P1")
@@ -1914,48 +1909,9 @@ public class TokenAnimator {
                 }
                 processedIndices.add(i);
                 
-            } else if (current.isBufferFull()) {
-                // Refusal occupies neither the queue nor the Place. Wait at the admission boundary
-                // only until the recorded reroute or terminal failure, not until another token enters.
-                String tIn = placeToTIn.get(current.placeId);
-                for (int j = i + 1; j < tokenEvents.size(); j++) {
-                    MarkingEvent next = tokenEvents.get(j);
-                    if (!Objects.equals(current.placeId, next.placeId) || !(next.isRerouted() || next.isFailed())) continue;
-                    if (tIn != null && next.timestamp > current.timestamp)
-                        segments.add(new AnimationSegment(tokenId, version, Phase.REFUSED_AT_TIN,
-                            current.timestamp, next.timestamp, current.placeId, tIn, null, null, null, null, null));
-                    break;
-                }
-            } else if (current.isRerouted()) {
-                // Use the actual outgoing arc of the normal T_out; never fabricate an ENTER or EXIT.
-                String tOut = placeToTOut.get(current.placeId);
-                String dest = resolveToServiceName(current.toPlace), tIn = placeToTIn.get(dest);
-                if (tOut != null && tIn != null && tOutToNextTIns.getOrDefault(tOut, Collections.emptyList()).contains(tIn)) {
-                    for (int j = i + 1; j < tokenEvents.size(); j++) {
-                        MarkingEvent next = tokenEvents.get(j);
-                        if (!Objects.equals(dest, next.placeId)
-                                || !(next.isBufferFull() || next.isBuffered() || next.isEnter() || next.isFailed())) continue;
-                        if (next.timestamp > current.timestamp)
-                            segments.add(new AnimationSegment(tokenId, version, Phase.REROUTING_TO_TIN,
-                                current.timestamp, next.timestamp, dest, tIn, tOut, tOut, tIn, null, null));
-                        break;
-                    }
-                }
-            } else if (current.isFailed()) {
-                // Only a failure following a refusal has this admission-boundary marker. Ordinary
-                // failed service calls retain their existing desktop handling.
-                for (int j = i - 1; j >= 0; j--) {
-                    MarkingEvent previous = tokenEvents.get(j);
-                    if (!Objects.equals(previous.placeId, current.placeId)) continue;
-                    if (previous.isBufferFull()) {
-                        String tIn = placeToTIn.get(current.placeId);
-                        if (tIn != null)
-                            segments.add(new AnimationSegment(tokenId, version, Phase.REFUSAL_FAILED,
-                                current.timestamp, current.timestamp + 600, current.placeId, tIn,
-                                null, null, null, null, null));
-                    }
-                    break;
-                }
+            } else if (current.isBufferFull() || current.isRerouted() || current.isFailed()) {
+                // Refusals and discards are counted under their transitions (refusalCountsAtRecordedTime,
+                // getDiscardedCountsAt) and stay visible; refused and rerouted customers are not drawn moving.
             } else if (current.isTerminate()) {
                 // Token terminated
                 String tOut = placeToTOut.get(current.placeId);
@@ -2993,8 +2949,7 @@ public class TokenAnimator {
             // The passage through a place (in, the service, out) and the step to a terminate node: the real steps
             // that take a few ms. Travel between places and waits are already drawn at a visible pace.
             boolean passage = s.phase == Phase.TRAVELING_TO_PLACE || s.phase == Phase.AT_PLACE
-                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE
-                || s.phase == Phase.REFUSED_AT_TIN || s.phase == Phase.REROUTING_TO_TIN;
+                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE;
             if (!passage || s.endTime <= s.startTime) continue;
             startsByEnd.computeIfAbsent(index.get(s.endTime), x -> new ArrayList<>()).add(index.get(s.startTime));
         }
@@ -3118,35 +3073,23 @@ public class TokenAnimator {
         return counts;
     }
 
-    public AnimationSnapshot getAnimationSnapshotAt(long time) {
-        Map<String, TokenAnimState> tokenStates = getTokenStatesAt(time);
-        Map<String, List<BufferedToken>> bufferStates = new HashMap<>();
-        
-        // Initialize buffers
-        for (String tInId : tInIds) {
-            bufferStates.put(tInId, new ArrayList<>());
+    // Count admission events, not unique tokens: a customer can be refused by both barbers.
+    Map<String, Integer> refusalCountsAtRecordedTime(long real) {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (MarkingEvent e : refusalEvents) {
+            if (e.timestamp > real) break;
+            String location = tInIds.contains(e.transitionId) ? e.transitionId : placeToTIn.get(e.placeId);
+            if (location != null) counts.merge(location, 1, Integer::sum);
         }
-        
-        // Add buffered tokens
-        for (TokenAnimState state : tokenStates.values()) {
-            if (state.phase == Phase.BUFFERED_AT_TIN && state.tInId != null) {
-                List<BufferedToken> buffer = bufferStates.get(state.tInId);
-                if (buffer == null) {
-                    buffer = new ArrayList<>();
-                    bufferStates.put(state.tInId, buffer);
-                }
-                buffer.add(new BufferedToken(state.tokenId, state.version, state.phaseStartTime));
-            }
-        }
-        
-        // Sort buffers by arrival time
-        for (List<BufferedToken> buffer : bufferStates.values()) {
-            buffer.sort(Comparator.comparingLong(t -> t.arrivalTime));
-        }
-        
-        return new AnimationSnapshot(tokenStates, bufferStates, getDiscardedCountsAt(time));
+        return counts;
     }
-    
+
+    public AnimationSnapshot getAnimationSnapshotAt(long time) {
+        // Preserve the same queue extraction the desktop playback controls previously used.
+        return new AnimationSnapshot(getTokenStatesAt(time), getBufferStatesAt(time), getDiscardedCountsAt(time),
+            refusalCountsAtRecordedTime(realTimeAt(time)));
+    }
+
     // ==================== Utility Methods ====================
     
     private String getVersionFromTokenId(String tokenId) {
@@ -3293,6 +3236,8 @@ public class TokenAnimator {
     }
     
     public void clear() {
+        discardedEvents.clear();
+        refusalEvents.clear();
         events.clear();
         segments.clear();
         startTime = Long.MAX_VALUE;

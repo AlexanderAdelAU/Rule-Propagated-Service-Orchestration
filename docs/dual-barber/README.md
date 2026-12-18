@@ -6,30 +6,27 @@
 
 **[Watch the recorded Dual Sleeping Barber run](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)** · [Process model](../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json) · [Deployment](../../btsn.common/ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json) · [Recorded analysis](../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)
 
-The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Orange crossed rings mark refused admission at T_in; the token then follows the recorded T_out-to-alternate-T_in arc, without a fictitious service visit. The counters distinguish refusals, reroutes and final failures. Both Animators retain a dark-red crossed marker and a discarded count at the recorded terminal failure location. The published run finishes with 9 completions and 13 discards (7 at Barber 1, 6 at Barber 2); temporary refusals and fork/join consumption are not discards. Rewinding recomputes counts from the recording.
+The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Refusals and discards are counted, not animated: each T_in shows a running "N refused" count and each T_out a running "N discarded" count, and both stay visible. A refused or rerouted customer is not drawn moving; a customer the other barber takes appears in that barber's queue when its arrival is recorded. The published run finishes with 9 completions, 26 refusals (13 at each barber) and 13 discards (7 at Barber 1, 6 at Barber 2); temporary refusals and fork/join consumption are not discards. Rewinding recomputes the counts from the recording.
 
-To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. The generated launcher and recorded overload schedule are included:
+To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. Select the Event Generator: Token Data File Name is (none), Event Triggering File Name is Dual_Sleeping_Barber_Overload.csv (already selected), and Random arrivals is enabled. Build reuses that authored file without overwriting it; the regular Rate and token count do not apply. The generated launcher and recorded overload schedule are included:
 
 - [Build and Run launcher](../../btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml)
 - [Deployment profile](../../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json)
-- [Overload schedule](../../btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv)
+- [Overload schedule](../../btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv)
 
-As in the validated experiment, use an **isolated** copy of the host template with the administrative queue floor set to one; do not change the shared default. From the repository root in PowerShell:
+The model's declared T_in buffer overrides the host default, so no template changes are needed. Open the saved model, Build, Run on hosts, and replay the collected analysis. The authored CSV supplies all 22 arrivals. Alternatively, from the repository root in PowerShell, use the launcher with a fixed random seed:
 
 ```powershell
-Copy-Item btsn.rpso.host -Destination barber-host-template -Recurse
-$p = "barber-host-template/ServiceLoaderQueries/loaderSettings.xml"
-(Get-Content $p -Raw).Replace("<maxQueue>50</maxQueue>", "<maxQueue>1</maxQueue>") | Set-Content $p
-ant -f btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml "-Dhost.template.dir=$((Resolve-Path barber-host-template).Path)" "-Darrival.seed=42"
+ant -f btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml "-Darrival.seed=42"
 ```
 
-This runs the shared Build and Run phases and the 22-customer overload schedule (one customer, 20-customer burst, recovery customer). The seed fixes initial selection, not concurrent scheduling, so exact queue outcomes can differ between runs. Stop the host JVMs after collection before running `ant -f btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml analyse`. Use a fresh isolated template directory for each setup; it is not a runtime code change.
+This runs the shared Build and Run phases and the 22-customer overload schedule (one customer, 20-customer burst, recovery customer). The seed fixes initial selection, not concurrent scheduling, so exact queue outcomes can differ between runs. Stop the host JVMs after collection before running `ant -f btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml analyse`. The shared host default remains 50; no manual adjustment is needed.
 
 ## Model and workload
 
 The actual Swing Process Editor creates two independent Nodes (T_in → Place → T_out), binds the same ordinary HaircutService to P1/P2, sets each T_in buffer to three waiting tokens, and uses standard Gateway T_out transitions. Success leads to termination; an explicit BUFFER_FULL equality guard leads to the other barber's T_in. The editor validates, deploys, saves, reopens and generates the normal Build and Run launcher. No hand-authored process, rule or deployment fixtures are used.
 
-Both hosts run in separate JVMs with Monitor using the normal launcher. The isolated test checkout sets the administrative queue floor to one so the model's three-slot business buffers determine capacity. A two-second haircut is ordinary business code with no orchestration logic. Each run issues 22 independent customers: an isolated arrival, a burst of 20, and a recovery arrival. The overload is deliberate, not a prediction of typical customer rejection rates.
+Both hosts run in separate JVMs with Monitor using the normal launcher. The original recorded run used an isolated administrative queue floor of one. The current runtime uses the model's declared three-slot buffers in place of the host default, and the live regression exercises the unchanged default of 50. A two-second haircut is ordinary business code with no orchestration logic. Each run issues 22 independent customers: an isolated arrival, a burst of 20, and a recovery arrival. The overload is deliberate, not a prediction of typical customer rejection rates.
 
 ## Live results
 
