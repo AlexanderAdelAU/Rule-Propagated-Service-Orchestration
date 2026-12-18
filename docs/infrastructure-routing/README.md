@@ -1,0 +1,41 @@
+# Infrastructure-generated routing outcomes — phase 1
+
+Issue #250. **The solution became simpler as we adhered more closely to the architecture.**
+
+This branch establishes the token-carried memory and the four proposed infrastructure outcome names. It does NOT activate failure routing. Existing admission, invocation, routing rules and terminal failure behaviour are unchanged.
+
+## Token memory
+
+An optional XML header element, `routingMemory`, contains JSON:
+
+```json
+{
+  "attemptedNodes": [
+    {"place": "P1_Place", "operation": "processToken"}
+  ],
+  "lastOutcome": "BUFFER_FULL"
+}
+```
+
+The model's logical Place and operation identify an attempt, not a physical IP or the shared service implementation. The existing rule version identifies the process. This memory is independent of business data, sequenceId, allocationPool, heldIds and notAfter. No global state. Absent/empty is a fresh episode. On successful business invocation, clear the field by writing empty text (the XML updater deliberately retains missing keys). A returned business outcome, even a business rejection, ends the infrastructure failure episode; a thrown invocation or null result does not. Normal process loops can therefore revisit the same Node.
+
+The provisional defensive bound is 32 attempted destinations, with 128-character names and a 64 KiB JSON cap. It is not a retry policy. Future T_out handling must fail closed on invalid memory or exhausted alternatives and respect the existing token lifetime. Duplicate attempts cannot grow the memory. The current implementation includes a strict codec and immutable per-token state; no runtime path creates an episode yet.
+
+## Outcome names
+
+- BUFFER_FULL
+- SERVICE_UNAVAILABLE
+- SERVICE_TIMEOUT
+- INVOCATION_FAILED
+
+These names are defined but not yet emitted or offered as editor guards. Classify transport failures by typed adapter evidence, not arbitrary exception strings. Timeout or invocation failure can mean execution occurred; no automatic retry of side effects. Keep ordinary guards and no new arc or node types.
+
+## Next stage (not implemented)
+
+At T_in admission refusal the busy operation must not be blocked by overflow work or have its mutable ServiceThread state overwritten. Use a separate immutable routing context with the existing versioned rules and a shared T_out route-selection/publication path. No call to the Place, no new identity, preserve original input attribute and deadline. Only an explicitly modelled outcome guard opts in; no implicit Otherwise/fork/automatic retry. Initially restrict to single-input redundant destinations, one eligible alternate per outcome, compatible contracts; joins and fan-out require separate design. Terminal failure remains the default if there is no valid route or if all alternatives have been attempted.
+
+Instrumentation must represent the original admission/invocation outcome and the same-token T_out reroute, distinguish final FAILED from recovery, avoid synthetic ENTER for buffer rejection, preserve GENERATED for the first refused arrival, and keep timing/marking analysis consistent. Then expose reserved outcome choices in the editor, validate ordinary arcs and test actual editor-generated two-barber model. Do not merge unfinished routing behaviour into main.
+
+## Regression coverage
+
+HostRuntimeCheck exercises the existing XML header update/read path, separate business payload and deadline, preserved identity/ownership, per-operation distinction, two-hop cycle prevention, bounded and malformed memory, and reset through the service completion hook. Existing tests and live Dining Philosophers are still required.

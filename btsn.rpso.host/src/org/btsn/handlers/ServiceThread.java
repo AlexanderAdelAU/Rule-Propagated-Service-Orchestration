@@ -2293,7 +2293,7 @@ class ServiceThread implements Runnable {
 			}
 			
 			// Pass returnAttrName parameter for token enrichment
-		return serviceHelper.process(sequenceID.toString(), fullClassName, operation, singleParam, returnAttrName, ruleBaseVersion);
+		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, singleParam, returnAttrName, ruleBaseVersion));
 		}
 
 		logger.debug("ORCHESTRATOR: No single-input canonical binding - proceeding with normal service call");
@@ -2307,10 +2307,18 @@ class ServiceThread implements Runnable {
 		}
 		
 		// Pass returnAttrName parameter for token enrichment
-	return serviceHelper.process(sequenceID.toString(), fullClassName, operation, sargs, returnAttrName, ruleBaseVersion);
+	return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, sargs, returnAttrName, ruleBaseVersion));
 	}
 
 	
+	/** A successful business invocation ends the unsuccessful routing episode.
+	 * A thrown invocation or null result does not erase it. Old tokens need no new field.
+	 */
+	ServiceHelper.ServiceResult completeInvocation(ServiceHelper.ServiceResult result) {
+		if (result != null && result.getResult() != null) RoutingMemory.clear(headerMap);
+		return result;
+	}
+
 	/**
 	 * Handle individual workflow timing data requests
 	 */

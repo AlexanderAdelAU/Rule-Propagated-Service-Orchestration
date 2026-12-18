@@ -55,12 +55,76 @@ public final class HostRuntimeCheck {
             completedJoinReleasesItsNumbers();
             expiredQueuedTokensNeverReachPlace();
             waitingJoinDeadlineWakesIdleOperation();
+            routingMemoryTravelsWithTheToken();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
         }
         System.out.println("PASS: " + checks + " host runtime checks");
         System.exit(0);   // the reactor's receive threads would keep the JVM running
+    }
+
+    /** The real XML token carries independent, bounded JSON routing memory without touching business data. */
+    static void routingMemoryTravelsWithTheToken() throws Exception {
+        String original = managed(packet(1130001, "{\"customer\":\"Alex & Co\"}", false), "barber-origin");
+        TreeMap<String,String> initial = XPH.findMultipleXMLItems(original, "//header/*");
+        Map<String,String> originalData = XPH.findMultipleXMLItems(original, "//joinAttribute/*");
+        RoutingMemory empty = RoutingMemory.read(initial);
+        check(empty.attemptCount() == 0 && empty.lastOutcome() == null, "legacy token has no episode");
+        RoutingMemory.clear(initial);
+        check(!initial.containsKey(RoutingMemory.HEADER), "legacy header remains unchanged");
+        RoutingMemory first = empty.recordFailure("P1_Place", "processToken", InfrastructureOutcome.BUFFER_FULL);
+        check(empty.attemptCount() == 0 && first.attemptCount() == 1, "token memory is immutable");
+        first.writeTo(initial);
+        String forwarded = XPH.modifyMultipleXMLItems(original, "//header/*", initial);
+        TreeMap<String,String> received = XPH.findMultipleXMLItems(forwarded, "//header/*");
+        RoutingMemory memory = RoutingMemory.read(received);
+        check(memory.attemptCount() == 1 && memory.lastOutcome() == InfrastructureOutcome.BUFFER_FULL, "JSON survives the actual XML envelope");
+        check(!memory.canAttempt("P1_Place", "processToken") && memory.canAttempt("P2_Place", "processToken"), "avoid revisiting failed barber");
+        check(memory.canAttempt("P1_Place", "otherOperation"), "operation is part of the logical destination");
+        check(originalData.equals(XPH.findMultipleXMLItems(forwarded, "//joinAttribute/*")), "business input and notAfter unchanged");
+        for (String key : List.of("sequenceId", "ruleBaseVersion", TokenNumbers.ORIGIN, ServiceThread.ALLOCATION_POOL))
+            check(java.util.Objects.equals(initial.get(key), received.get(key)), "unchanged token identity/ownership: " + key);
+        RoutingMemory second = memory.recordFailure("P2_Place", "processToken", InfrastructureOutcome.SERVICE_UNAVAILABLE);
+        second.writeTo(received);
+        String secondHop = XPH.modifyMultipleXMLItems(forwarded, "//header/*", received);
+        TreeMap<String,String> after = XPH.findMultipleXMLItems(secondHop, "//header/*");
+        RoutingMemory exhausted = RoutingMemory.read(after);
+        check(exhausted.attemptCount() == 2 && exhausted.lastOutcome() == InfrastructureOutcome.SERVICE_UNAVAILABLE, "episode survives second hop");
+        check(!exhausted.canAttempt("P1_Place", "processToken") && !exhausted.canAttempt("P2_Place", "processToken"), "two-barber cycle exhausted");
+        boolean duplicateRejected = false;
+        try { exhausted.recordFailure("P1_Place", "processToken", InfrastructureOutcome.BUFFER_FULL); }
+        catch (IllegalStateException expected) { duplicateRejected = true; }
+        check(duplicateRejected, "duplicate failed attempt cannot grow memory");
+        check(secondHop.split("<routingMemory>", -1).length == 2, "one JSON header field after multiple hops");
+
+        java.lang.reflect.Field uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        uf.setAccessible(true);
+        Object unsafe = uf.get(null);
+        ServiceThread place = (ServiceThread) unsafe.getClass().getMethod("allocateInstance", Class.class).invoke(unsafe, ServiceThread.class);
+        place.headerMap = after;
+        place.completeInvocation(null);
+        check(RoutingMemory.read(after).attemptCount() == 2, "null invocation must not clear episode");
+        place.completeInvocation(new ServiceHelper.ServiceResult("true", "String"));
+        String success = XPH.modifyMultipleXMLItems(secondHop, "//header/*", after);
+        RoutingMemory reset = RoutingMemory.read(XPH.findMultipleXMLItems(success, "//header/*"));
+        check(reset.attemptCount() == 0 && reset.canAttempt("P1_Place", "processToken"), "success resets episode so normal loops can revisit nodes");
+        check(originalData.equals(XPH.findMultipleXMLItems(success, "//joinAttribute/*")), "memory reset leaves business data and deadline intact");
+
+        RoutingMemory bounded = RoutingMemory.empty();
+        for (int i = 0; i < RoutingMemory.MAX_ATTEMPTS; i++)
+            bounded = bounded.recordFailure("P" + i + "_Place", "processToken", InfrastructureOutcome.INVOCATION_FAILED);
+        check(!bounded.canAttempt("another_Place", "processToken"), "routing memory has a finite bound");
+        TreeMap<String,String> header = new TreeMap<>();
+        bounded.writeTo(header);
+        check(RoutingMemory.read(header).attemptCount() == RoutingMemory.MAX_ATTEMPTS, "bounded history round trip");
+        for (String bad : List.of("not json", "[]", "{\"attemptedNodes\":[] , \"lastOutcome\":\"BUFFER_FULL\"}", "{\"attemptedNodes\":[{\"place\":\"P1\",\"operation\":\"x\"}],\"lastOutcome\":\"UNKNOWN\"}")) {
+            header.put(RoutingMemory.HEADER, bad);
+            boolean rejected = false;
+            try { RoutingMemory.read(header); } catch (IllegalArgumentException expected) { rejected = true; }
+            check(rejected, "invalid memory never becomes a new routing episode");
+        }
+        check(InfrastructureOutcome.values().length == 4, "four reserved infrastructure outcomes");
     }
 
     static void perOperationState() throws Exception {
