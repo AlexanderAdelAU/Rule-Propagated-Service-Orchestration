@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [forward, reverse, no-rule, binding, random]
+        mode: [forward, reverse, no-rule, binding, random, published]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -27,6 +27,7 @@ jobs:
       - name: Install Ant
         run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
       - name: Construct, bind, deploy and generate with the actual Process Editor
+        if: matrix.mode != 'published'
         shell: bash
         run: |
           set -euo pipefail
@@ -50,14 +51,24 @@ jobs:
           sed -i 's/<maxQueue>50<\/maxQueue>/<maxQueue>1<\/maxQueue>/' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
           grep -F '<maxQueue>1</maxQueue>' ci-dualbarber/host-template/ServiceLoaderQueries/loaderSettings.xml
           launcher=btsn.petrinet.ProjectLoader/Dual_Barber_BuildAndRun.xml
+          schedule_arg=("-Deg1.trigger.file=$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv")
+          verify_mode="${{ matrix.mode }}"
+          if [[ "$verify_mode" == published ]]; then
+            launcher=btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml
+            verify_mode=random
+            schedule_arg=()
+            cmp btsn.common/src/org/btsn/services/HaircutService.java btsn.services/tests/dualbarber/fixtures/HaircutService.java
+            cmp btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv btsn.services/tests/dualbarber/fixtures/overload.csv
+          else
+            cmp "$launcher" ci-dualbarber/Dual_Barber_BuildAndRun.xml
+            cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Barber.json ci-dualbarber/Dual_Barber.json
+          fi
           test -f "$launcher"
-          cmp "$launcher" ci-dualbarber/Dual_Barber_BuildAndRun.xml
-          cmp btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Barber.json ci-dualbarber/Dual_Barber.json
           # The desktop launcher deliberately leaves its JVMs running after collection.
           # Start in a separate process group; stop it only after the collection marker.
           setsid ant -noinput -f "$launcher" -Dhost.address=127.0.0.1 \
             -Doutput.dir="$PWD/ci-dualbarber" -Dhost.template.dir="$PWD/ci-dualbarber/host-template" \
-            -Deg1.trigger.file="$PWD/btsn.services/tests/dualbarber/fixtures/overload.csv" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
+            "${schedule_arg[@]}" -Dworkflow.expiry.margin.seconds=15 -Dservice.startup.seconds=10 \
             -Dworkflow.quiet.seconds=25 -Dcollection.limit.seconds=120 -Darrival.seed=42 \
             > ci-dualbarber/launcher.log 2>&1 &
           launcher_pid=$!
@@ -86,7 +97,7 @@ jobs:
           # Open the real Monitor database only after all JVMs have stopped.
           ant -noinput -f "$launcher" analyse 2>&1 | tee ci-dualbarber/analysis.log
           java -cp btsn.common/lib/derby.jar btsn.services/tests/dualbarber/ExportBarberEvents.java btsn.common.Monitor/ServiceAnalysisDataBase ci-dualbarber/events.tsv
-          python3 btsn.services/tests/dualbarber/verify.py ci-dualbarber ${{ matrix.mode }} | tee ci-dualbarber/verification.log
+          python3 btsn.services/tests/dualbarber/verify.py ci-dualbarber "$verify_mode" | tee ci-dualbarber/verification.log
       - name: Upload live run evidence
         if: always()
         uses: actions/upload-artifact@v7

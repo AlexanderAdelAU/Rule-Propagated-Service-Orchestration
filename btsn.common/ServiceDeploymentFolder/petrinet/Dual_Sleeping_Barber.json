@@ -1,0 +1,40 @@
+{
+  "definitionType": "ServiceDeployment",
+  "catalog": "BusinessServiceDefinitions/petrinet/PetriNetModels.json",
+  "capabilities": [
+    {
+      "node": "P1",
+      "service": "HaircutService",
+      "instance": "P1",
+      "invocationAdapter": "boolean-token",
+      "operation": "processToken",
+      "returnAttribute": "token",
+      "portSlot": 0,
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ]
+    },
+    {
+      "node": "P2",
+      "service": "HaircutService",
+      "instance": "P2",
+      "invocationAdapter": "boolean-token",
+      "operation": "processToken",
+      "returnAttribute": "token",
+      "portSlot": 0,
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

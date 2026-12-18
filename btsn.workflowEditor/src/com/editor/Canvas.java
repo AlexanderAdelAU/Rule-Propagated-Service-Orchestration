@@ -2003,6 +2003,7 @@ public class Canvas extends JPanel {
         // their destination with a count, rather than spread into an ever-growing row of circles.
         List<Point> positions = new ArrayList<>();
         List<Color> colors = new ArrayList<>();
+        List<TokenAnimState> movingStates = new ArrayList<>();
         for (TokenAnimState state : animatedTokenStates.values()) {
             // Skip tokens that aren't visible yet or are buffered
             if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN) {
@@ -2020,10 +2021,30 @@ public class Canvas extends JPanel {
             if (pos != null) {
                 positions.add(pos);
                 colors.add(tokenColors.getOrDefault(state.tokenId, getVersionColor(state.version)));
+                movingStates.add(state);
             }
         }
         List<Point> spread = spreadOverlapping(positions);
-        for (int i = 0; i < spread.size(); i++) drawToken(g2, spread.get(i).x, spread.get(i).y, colors.get(i));
+        for (int i = 0; i < spread.size(); i++) {
+            Point p = spread.get(i);
+            TokenAnimState state = movingStates.get(i);
+            if (state.phase == Phase.REFUSED_AT_TIN || state.phase == Phase.REFUSAL_FAILED) {
+                Graphics2D marker = (Graphics2D) g2.create();
+                try {
+                    marker.setStroke(new BasicStroke(1.5f));
+                    if (state.phase == Phase.REFUSED_AT_TIN) {
+                        marker.setColor(new Color(0xd97706));
+                        marker.drawOval(p.x - 7, p.y - 7, 14, 14);
+                        marker.drawLine(p.x - 4, p.y - 4, p.x + 4, p.y + 4);
+                        marker.drawLine(p.x - 4, p.y + 4, p.x + 4, p.y - 4);
+                    } else {
+                        int r = 6 + (int) Math.round(6 * state.progress);
+                        marker.setColor(new Color(127, 140, 141, (int) Math.round(255 * (1 - state.progress))));
+                        marker.drawOval(p.x - r, p.y - r, 2 * r, 2 * r);
+                    }
+                } finally { marker.dispose(); }
+            } else drawToken(g2, p.x, p.y, colors.get(i));
+        }
     }
 
     /** Tokens within a few pixels of each other are spread 12 px apart, centred on where they were. */
@@ -2262,6 +2283,11 @@ public class Canvas extends JPanel {
                 }
                 break;
                 
+            case REFUSED_AT_TIN:
+            case REFUSAL_FAILED:
+                ProcessElement refusedAt = findTransitionByLabel(state.tInId);
+                return refusedAt == null ? null : getElementCenter(refusedAt);
+
             case BUFFERED_AT_TIN:
                 // Buffered tokens are drawn separately by drawBufferedTokensAtTIn
                 return null;
@@ -2293,6 +2319,7 @@ public class Canvas extends JPanel {
                 if (fromPlaceToTout != null && tOutDest != null) return travelAlong(fromPlaceToTout, tOutDest, state.progress);
                 break;
                 
+            case REROUTING_TO_TIN:
             case TRAVELING_TO_NEXT_TIN:
                 // Interpolate from T_out to next T_in - follow arrow path if it has waypoints
                 // Try using fromElementId/toElementId first (more reliable)

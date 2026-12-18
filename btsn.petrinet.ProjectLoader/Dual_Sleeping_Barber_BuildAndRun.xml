@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Process Editor-generated Dual_Barber launcher, promoted under a distinct example name.
+     The recorded overload schedule replaces the editor's default regular schedule.
+     See docs/dual-barber/README.md for the isolated host-template queue floor setting. -->
+<project name="Dual_Sleeping_Barber_BuildAndRun" default="run-complete-workflow" basedir=".">
+    <property name="process.title" value="petrinet/Workflow/Dual_Sleeping_Barber"/>
+    <property name="launcher.profile.file" location="../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json"/>
+    <property name="workflow.process.name" value="petrinet/Workflow/Dual_Sleeping_Barber"/>
+    <property name="rule.version" value="v001"/>
+    <property name="query.version" value="v001"/>
+    <property name="eg1.id" value="EVENT_GENERATOR"/>
+    <property name="eg1.version" value="v001"/>
+    <property name="eg1.place" value="P1_Place"/>
+    <property name="eg1.operation" value="processToken"/>
+    <property name="eg1.trigger.file" location="../btsn.common.eventgenerators/EventTriggeringFile/Dual_Sleeping_Barber_BuildAndRun.csv"/>
+    <property name="eg1.arrival.choices" value="P1_Place.processToken;P2_Place.processToken"/>
+    <property name="token.count" value="22"/>
+    <property name="token.expire" value="60000"/>
+    <property name="hosts" value="P1,P2"/>
+    <import file="../btsn.services/process-runtime.xml"/>
+</project>

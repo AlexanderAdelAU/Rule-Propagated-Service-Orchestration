@@ -27,6 +27,19 @@
       "returnAttribute": "decision",
       "resultType": "boolean",
       "status": "active"
+    },
+    {
+      "service": "HaircutService",
+      "implementationClass": "org.btsn.services.HaircutService",
+      "operation": "processToken",
+      "inputs": [
+        "data"
+      ],
+      "returnAttribute": "decision",
+      "resultType": "boolean",
+      "description": "A two-second haircut; no orchestration logic.",
+      "status": "active",
+      "returns": "true after the haircut completes. Route on true from T_out; BUFFER_FULL is an infrastructure outcome, not a service return."
     }
   ]
 }

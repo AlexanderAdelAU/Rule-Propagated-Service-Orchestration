@@ -70,6 +70,8 @@ The payment test is a starting point. Add more Places and RPSO can coordinate a 
 
 Consider two barbers, each an independent Node (T_in → Place → T_out) with its own buffer and the same ordinary haircut service. The Event Generator can select either barber at random for each independent customer. If a barber's buffer is full, its host emulates a Place return of `BUFFER_FULL`; the installed T_out rules decide whether the original customer goes to the other barber. A refused Place is not called. The token remembers unsuccessful attempts so it cannot circulate indefinitely between full buffers.
 
+**[▶ Watch Dual Sleeping Barber — recorded live execution](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)** · [Run it yourself](docs/dual-barber/README.md)
+
 In the [live dual-barber acceptance experiment](docs/dual-barber/README.md), both barbers received 11 initial customers, nine haircuts completed, 13 customers exhausted their alternatives and every one of the 22 tokens was accounted for. Both queues stayed within their configured capacity of three waiting tokens, and structural and temporal analysis passed. The controlled no-rule experiment confirmed that removing the guard removes the alternate route.
 
 **Redundancy is a property of the process model, not autonomous host behaviour.** The implementation currently handles buffer-full admission refusals, not general service or host failures. The [infrastructure routing design](docs/infrastructure-routing/README.md) explains the limits and the common processing path.

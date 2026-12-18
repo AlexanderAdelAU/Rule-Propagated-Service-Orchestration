@@ -44,6 +44,7 @@ for (const [name, modelPath, runPath] of runs) {
   const R = buildTimeline(events, T);
   const label = id => { const e = T.byId.get(id); return e ? (e.label || e.id) : "?" + id; };
   const where = s => s.phase === PH.AT_TERM ? "end " + label(s.term) : s.phase === PH.BUFFERED ? "wait " + label(s.tIn)
+    : s.phase === PH.REFUSED ? "refused " + label(s.tIn)
     : s.phase === PH.AT_PLACE ? "at " + label(s.place) : s.phase === PH.AT_EG ? "eg " + label(s.eg) : s.phase === PH.EXPIRED ? "expired"
     : "move " + label(s.from) + ">" + label(s.to);
   // The recorded span the replay shows: up to where every host was still recording, as the editor does.
