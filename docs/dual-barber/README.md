@@ -58,6 +58,8 @@ The Event Generator's explicit **Random arrivals** setting selects exactly one c
 
 Of the 22 customers, 9 completed and 13 exhausted their alternatives after both barbers refused them. There were zero unaccounted tokens, zero routing loops, no fake business invocations and no forks. Structural and temporal analysis both passed. The equal initial split is the observed seeded result, not a guarantee of random selection.
 
+The analysis report states these outcomes in infrastructure terms, because the analysis serves every model. A customer who gives up after both barbers refused appears as `Dropped: refused at every place the model routes it to`. The barbershop meaning, that the customer left, comes from this model, not from the report. The report's **ADMISSION AND OVERFLOW** section gives each barber's first arrivals, customers rerouted in, refusals, reroutes out, drops, haircuts and peak queue, with every customer counted once. A customer rerouted to a barber who never recorded the arrival is reported as lost in transit, and the structural result becomes `[CHECK]`.
+
 ## How the tests verify architecture
 
 Verification compares actual generator identities and timestamps, Monitor event records and business service start/end logs. Each customer has exactly one terminal outcome, at most one reroute and at most two refusals. A refused Place never executes that customer. The no-rule case cannot send to the alternate. Actual queue saturation, conservation, identity and Monitor counts are checked. CI retains raw logs, generated model and launcher, and an editor-rendered diagram as run artifacts subject to retention.
