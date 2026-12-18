@@ -56,6 +56,8 @@ public final class HostRuntimeCheck {
             expiredQueuedTokensNeverReachPlace();
             waitingJoinDeadlineWakesIdleOperation();
             routingMemoryTravelsWithTheToken();
+            infrastructureGuardSelection();
+            infrastructureFailureClassification();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -66,7 +68,10 @@ public final class HostRuntimeCheck {
 
     /** The real XML token carries independent, bounded JSON routing memory without touching business data. */
     static void routingMemoryTravelsWithTheToken() throws Exception {
-        String original = managed(packet(1130001, "{\"customer\":\"Alex & Co\"}", false), "barber-origin");
+        String original = managed(packet(1130001, "{}", false), "barber-origin");
+        TreeMap<String,String> business = XPH.findMultipleXMLItems(original, "//joinAttribute/*");
+        business.put("attributeValue", "{\"customer\":\"Alex & Co\"}");
+        original = XPH.modifyMultipleXMLItems(original, "//joinAttribute/*", business);
         TreeMap<String,String> initial = XPH.findMultipleXMLItems(original, "//header/*");
         Map<String,String> originalData = XPH.findMultipleXMLItems(original, "//joinAttribute/*");
         RoutingMemory empty = RoutingMemory.read(initial);
@@ -125,6 +130,59 @@ public final class HostRuntimeCheck {
             check(rejected, "invalid memory never becomes a new routing episode");
         }
         check(InfrastructureOutcome.values().length == 4, "four reserved infrastructure outcomes");
+    }
+
+    /** Infrastructure outcomes select existing explicit T_out guards, never a business Otherwise or fork. */
+    static void infrastructureGuardSelection() {
+        long now = 1000, deadline = 2000;
+        List<String> places = List.of("P2_Place", "P3_Place", "P4_Place");
+        List<String> operations = List.of("processToken", "processToken", "processToken");
+        Map<Integer,String> guards = Map.of(0, "BUFFER_FULL", 1, "*OTHERWISE*", 2, "true");
+        InfrastructureRouting.Decision first = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, places, operations, guards);
+        check(first.routes() && first.index == 0 && first.memory.attemptCount() == 1, "explicit full-buffer guard routes once");
+        check(!first.memory.canAttempt("P1_Place", "processToken"), "source recorded before selection");
+        InfrastructureRouting.Decision second = InfrastructureRouting.select(first.memory, InfrastructureOutcome.BUFFER_FULL,
+            "P2_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), Map.of(0,"BUFFER_FULL"));
+        check(!second.routes() && second.status == InfrastructureRouting.Status.EXHAUSTED && second.memory.attemptCount() == 2,
+            "two-barber loop stops without returning to P1");
+        InfrastructureRouting.Decision noGuard = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.SERVICE_TIMEOUT,
+            "P1_Place", "processToken", now, deadline, places, operations, guards);
+        check(!noGuard.routes() && noGuard.status == InfrastructureRouting.Status.NO_EXPLICIT_GUARD, "Otherwise does not opt into infrastructure retry");
+        InfrastructureRouting.Decision ambiguous = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, places, operations, Map.of(0,"BUFFER_FULL",1,"BUFFER_FULL"));
+        check(!ambiguous.routes() && ambiguous.status == InfrastructureRouting.Status.AMBIGUOUS, "infrastructure outcome cannot fork");
+        InfrastructureRouting.Decision expired = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", deadline+1, deadline, places, operations, guards);
+        check(!expired.routes() && expired.status == InfrastructureRouting.Status.EXPIRED && expired.memory.attemptCount() == 0,
+            "expired token is never redirected");
+        InfrastructureRouting.Decision boundary = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", deadline, deadline, places, operations, guards);
+        check(boundary.routes(), "same lifetime boundary as Scheduler");
+        InfrastructureRouting.Decision self = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, List.of("P1_Place"), List.of("processToken"), Map.of(0,"BUFFER_FULL"));
+        check(!self.routes() && self.status == InfrastructureRouting.Status.EXHAUSTED, "self loop refused");
+        InfrastructureRouting.Decision special = InfrastructureRouting.select(RoutingMemory.empty(), InfrastructureOutcome.INVOCATION_FAILED,
+            "P1_Place", "processToken", now, deadline, List.of("TERMINATE"), List.of("TERMINATE"), Map.of(0,"INVOCATION_FAILED"));
+        check(!special.routes() && special.status == InfrastructureRouting.Status.UNSUPPORTED_DESTINATION, "initial alternate-service scope only");
+        InfrastructureRouting.Decision repeated = InfrastructureRouting.select(first.memory, InfrastructureOutcome.BUFFER_FULL,
+            "P1_Place", "processToken", now, deadline, places, operations, guards);
+        check(!repeated.routes() && repeated.status == InfrastructureRouting.Status.EXHAUSTED, "repeated source fails closed");
+    }
+
+    static void infrastructureFailureClassification() {
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new java.net.ConnectException("refused")))
+            == InfrastructureOutcome.SERVICE_UNAVAILABLE, "typed connection failure");
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new java.net.http.HttpConnectTimeoutException("connect")))
+            == InfrastructureOutcome.SERVICE_UNAVAILABLE, "connection timeout did not establish connection");
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new java.net.http.HttpTimeoutException("response")))
+            == InfrastructureOutcome.SERVICE_TIMEOUT, "typed HTTP response timeout");
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new java.net.SocketTimeoutException("response")))
+            == InfrastructureOutcome.SERVICE_TIMEOUT, "typed socket timeout");
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new IllegalStateException("timeout unavailable")))
+            == InfrastructureOutcome.INVOCATION_FAILED, "never infer a safe transport failure from message text");
+        check(InfrastructureOutcome.fromInvocationFailure(new ServiceHelper.ServiceInvocationException("wrapped", new InterruptedException("stop")))
+            == InfrastructureOutcome.INVOCATION_FAILED, "interruption not automatically a timeout");
     }
 
     static void perOperationState() throws Exception {

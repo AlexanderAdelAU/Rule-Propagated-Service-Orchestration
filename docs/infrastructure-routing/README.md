@@ -39,3 +39,14 @@ Instrumentation must represent the original admission/invocation outcome and the
 ## Regression coverage
 
 HostRuntimeCheck exercises the existing XML header update/read path, separate business payload and deadline, preserved identity/ownership, per-operation distinction, two-hop cycle prevention, bounded and malformed memory, and reset through the service completion hook. Existing tests and live Dining Philosophers are still required.
+
+
+## Phase 2a: T_out selection and outcome classification
+
+The pure `InfrastructureRouting.select` decision consumes the ordinary T_out indexed destination/guard collections and token memory. It records the unsuccessful source attempt, permits only a single explicit matching guard, refuses already attempted destinations and expired tokens, and never falls back to Otherwise or forks. It returns the destination index and updated memory without any network, service or shared-state side effects. No explicit guard means retain terminal rejection. The initial selection scope is alternate service destinations only; recovery termination/signals and multi-path policies are deferred. A compatible destination and current version must still be verified by the actual publication path.
+
+Invocation outcome classification now uses typed transport causes (connection errors, connection timeout, response timeout), with generic errors classified as INVOCATION_FAILED. These are observations, not guarantees that an operation did not execute. No automatic retry or new Java-service time limit is introduced. Adapters that do not preserve typed causes remain generic failures.
+
+The previous regression's test fixture embedded an unescaped ampersand in XML. The corrected fixture uses the actual XML updater to encode business data, and retains that special character for round-trip testing.
+
+Still not wired into live failure handling: concurrent full-buffer admission, service failure publication, reserved editor guards, instrumentation and analysis. Verify this decision foundation before wiring it to the shared T_out execution path. No change to main.
