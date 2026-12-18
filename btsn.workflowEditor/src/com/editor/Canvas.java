@@ -2340,6 +2340,7 @@ public class Canvas extends JPanel {
                 if (fromPlaceToTout != null && tOutDest != null) return travelAlong(fromPlaceToTout, tOutDest, state.progress);
                 break;
                 
+            case REROUTING_TO_TIN:
             case TRAVELING_TO_NEXT_TIN:
                 // Interpolate from T_out to next T_in - follow arrow path if it has waypoints
                 // Try using fromElementId/toElementId first (more reliable)
