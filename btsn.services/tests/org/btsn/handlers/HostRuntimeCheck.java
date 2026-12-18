@@ -59,6 +59,7 @@ public final class HostRuntimeCheck {
             infrastructureGuardSelection();
             infrastructureFailureClassification();
             fullBufferHandoffDoesNotHoldQueueLock();
+            bufferRefusalUsesVersionedRules();
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -280,6 +281,77 @@ public final class HostRuntimeCheck {
             workers.shutdownNow();
             reactor.shutdown();
         }
+    }
+
+    /** Exercise the production detached T_out context with real rule-engine facts.
+     * These are unit-level rule fixtures, not a hand-authored live process model.
+     * The publisher spy observes the actual packet constructed by the shared
+     * publication path. Live UDP and Editor deployment are tested separately.
+     */
+    static void bufferRefusalUsesVersionedRules() throws Exception {
+        Path root = Files.createTempDirectory("overflow-rule-check");
+        Path folder = root.resolve("RuleFolder.v001/processToken");
+        Files.createDirectories(folder);
+        Path file = folder.resolve("Service.ruleml");
+        boolean hadVersion = ServiceLoader.getRuleVersion("v001");
+        List<String> packets = new ArrayList<>(), destinations = new ArrayList<>();
+        EventPublisher publisher = new EventPublisher() {
+            @Override public boolean publishServiceEvent(String place, String op, String packet,
+                    String channel, String port, String version, String originalChannel) {
+                destinations.add(place + "." + op + "@" + channel + ":" + port + "/" + version);
+                packets.add(packet);
+                return true;
+            }
+        };
+        try {
+            ServiceLoader.setRuleVersion("v001", true);
+            String facts = "<Assert><Rulebase mapClosure=\"universal\">"
+                + atom("NodeType","GatewayNode")
+                + atom("serviceName","P4_Place","processToken","processToken","token","token","127.0.0.1","4004")
+                + atom("canonicalBinding","processToken","token","token");
+            String normal = atom("publishes","P6_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4006","true");
+            String overflow = atom("publishes","P5_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4005","BUFFER_FULL");
+            Files.writeString(file, facts + normal + overflow + "</Rulebase></Assert>");
+            String packet = managed(packet(1150000, "{\"customer\":\"unchanged\"}", false), "rule-check")
+                .replace("<ruleBaseVersion>0</ruleBaseVersion>", "<ruleBaseVersion>v001</ruleBaseVersion>")
+                .replace("<operation>null</operation>", "<operation>processToken</operation>")
+                .replace("<attributeName>0</attributeName>", "<attributeName>token</attributeName>");
+            long deadline = Long.parseLong(XPH.findMultipleXMLItems(packet, "//joinAttribute/*").get("notAfter"));
+            ServiceThread context = new ServiceThread(root.toString(), "P4_Place", "processToken", publisher, null);
+            EventReactor.BufferRefusal refusal = new EventReactor.BufferRefusal(packet, null, 3, 3, System.currentTimeMillis(), deadline);
+            check(context.routeBufferRefusal(refusal).forwarded, "production T_out routes via explicit versioned rule");
+            check(destinations.equals(List.of("P5_Place.processToken@127.0.0.1:4005/v001")), "only model-selected destination is published: " + destinations);
+            Map<String,String> header = XPH.findMultipleXMLItems(packets.get(0), "//header/*");
+            check("1150000".equals(header.get("sequenceId")) && "rule-check".equals(header.get(TokenNumbers.ORIGIN))
+                && "1".equals(header.get(ServiceThread.ALLOCATION_POOL)), "same token identity and ownership published");
+            check(XPH.findMultipleXMLItems(packet, "//joinAttribute/*").equals(XPH.findMultipleXMLItems(packets.get(0), "//joinAttribute/*")),
+                "original business argument and lifetime preserved");
+            check(!RoutingMemory.read(header).canAttempt("P4_Place","processToken"), "published token remembers refused source");
+            // Removing only the model's overflow rule restores the original drop.
+            Files.writeString(file, facts + normal + "</Rulebase></Assert>");
+            check(!context.routeBufferRefusal(refusal).forwarded && packets.size() == 1, "no explicit rule, no further publication");
+            // A different guard destination is determined solely by the revised rule base.
+            Files.writeString(file, facts + normal + atom("publishes","P7_Place","DECISION_EQUAL_TO","processToken","127.0.0.1","ip0","4007","BUFFER_FULL") + "</Rulebase></Assert>");
+            check(context.routeBufferRefusal(refusal).forwarded && destinations.get(1).startsWith("P7_Place."), "changed propagated rule changes destination");
+            // A visited destination cannot be taken even if the rule names it.
+            TreeMap<String,String> remembered = XPH.findMultipleXMLItems(packet, "//header/*");
+            RoutingMemory.empty().recordFailure("P7_Place","processToken",InfrastructureOutcome.BUFFER_FULL).writeTo(remembered);
+            String rememberedPacket = XPH.modifyMultipleXMLItems(packet, "//header/*", remembered);
+            check(!context.routeBufferRefusal(new EventReactor.BufferRefusal(rememberedPacket,null,3,3,System.currentTimeMillis(),deadline)).forwarded
+                && packets.size() == 2, "visited alternate is not published");
+        } finally {
+            ServiceLoader.setRuleVersion("v001", hadVersion);
+            publisher.shutdown();
+            try (java.util.stream.Stream<Path> paths = Files.walk(root)) {
+                for (Path p : paths.sorted(java.util.Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(p);
+            }
+        }
+    }
+
+    private static String atom(String relation, String... args) {
+        StringBuilder xml = new StringBuilder("<Atom><Rel>").append(relation).append("</Rel>");
+        for (String arg : args) xml.append("<Ind>").append(arg).append("</Ind>");
+        return xml.append("</Atom>").toString();
     }
 
     static void perOperationState() throws Exception {
