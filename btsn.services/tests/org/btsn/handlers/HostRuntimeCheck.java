@@ -227,7 +227,12 @@ public final class HostRuntimeCheck {
                     return EventReactor.BufferDisposition.dropped("test interrupted");
                 }
                 // A real guard-selection decision, with an explicit model rule.
-                Map<String,String> header = XPH.findMultipleXMLItems(refusal.packet, "//header/*");
+                Map<String,String> header;
+                try {
+                    header = XPH.findMultipleXMLItems(refusal.packet, "//header/*");
+                } catch (Exception invalid) {
+                    throw new AssertionError("refused packet must remain readable", invalid);
+                }
                 InfrastructureRouting.Decision decision = InfrastructureRouting.select(RoutingMemory.read(header), refusal.outcome,
                     "P4_Place", "processToken", refusal.refusedAt, refusal.notAfter,
                     List.of("P5_Place"), List.of("processToken"), Map.of(0, "BUFFER_FULL"));
