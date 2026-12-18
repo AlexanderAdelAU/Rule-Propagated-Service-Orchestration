@@ -202,7 +202,21 @@ public class GenericPetriNetTokenGenerator {
     private static String arrivalChoices = null;
     private static java.util.Random arrivalRandom = new java.util.Random();
     private static final java.util.List<ArrivalTarget> arrivals = new java.util.ArrayList<>();
-    private record ArrivalTarget(String place, String operation, String channel, String port, String channelId) {}
+    private static final class ArrivalTarget {
+        private final String place, operation, channel, port, channelId;
+        ArrivalTarget(String place, String operation, String channel, String port, String channelId) {
+            this.place = place;
+            this.operation = operation;
+            this.channel = channel;
+            this.port = port;
+            this.channelId = channelId;
+        }
+        String place() { return place; }
+        String operation() { return operation; }
+        String channel() { return channel; }
+        String port() { return port; }
+        String channelId() { return channelId; }
+    }
 
     // Resolve all model-selected entry points through the existing deployment
     // lookup once, before firing. Selection is O(1); no per-customer rule queries.
