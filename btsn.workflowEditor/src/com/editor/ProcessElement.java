@@ -54,6 +54,62 @@ public class ProcessElement {
     // Shape colors
     private Color fillColor = null;    // null = use default
     private Color borderColor = null;  // null = use default (BLACK)
+
+    // Notation (a view setting, never saved in the model): transitions and event generators as boxes, or as the
+    // thin bars of classic Petri-net notation with their role written beside them.
+    private static volatile boolean barStyle = false;
+    static final int BAR_THICKNESS = 8;
+    public static void setBarStyle(boolean bars) { barStyle = bars; }
+    public static boolean isBarStyle() { return barStyle; }
+
+    /** The drawn width along the short axis: the bar's thickness in bar style, otherwise the box's width. */
+    public int getDrawWidth() {
+        return barStyle && type != Type.PLACE ? Math.min(width, BAR_THICKNESS) : width;
+    }
+
+    /** The role of a transition written out (bar style), e.g. "Join · Buffer = 10" for a joining T_in. */
+    String roleCaption() {
+        return roleName() + ("T_in".equals(transitionType) && buffer != null && !buffer.isBlank()
+            ? " \u00b7 Buffer = " + buffer.trim() : "");
+    }
+
+    /**
+     * Bar style's caption: for a T_in_/T_out_/T_ transition the short form, "T_in · Join" and, for a T_in, "Buffer = 10"
+     * below it (the Place beside it already shows the name); otherwise the label, then the role unless it only
+     * repeats the label.
+     */
+    java.util.List<String> barCaption() {
+        if (type == Type.EVENT_GENERATOR) {
+            String rest = label.startsWith("EG_") ? label.substring(3) : label.startsWith("EG") ? label.substring(2) : label;
+            return java.util.List.of(rest.isEmpty() ? label : rest);
+        }
+        String prefix = label.startsWith("T_out_") ? "T_out" : label.startsWith("T_in_") ? "T_in" : label.startsWith("T_") ? "T" : null;
+        if (prefix != null) {
+            String first = prefix + " \u00b7 " + roleName();
+            return "T_in".equals(transitionType) && buffer != null && !buffer.isBlank()
+                ? java.util.List.of(first, "Buffer = " + buffer.trim()) : java.util.List.of(first);
+        }
+        String role = roleCaption();
+        return role.equalsIgnoreCase(label) || roleName().equalsIgnoreCase(label)
+            ? java.util.List.of(label) : java.util.List.of(label, role);
+    }
+
+    private String roleName() {
+        String role;
+        switch (nodeType == null ? "" : nodeType) {
+            case "XorNode":       role = "XOR"; break;
+            case "JoinNode":      role = "Join"; break;
+            case "MergeNode":     role = "Merge"; break;
+            case "XorMergeNode":  role = "XOR merge"; break;
+            case "ForkNode":      role = "Fork"; break;
+            case "GatewayNode":   role = "Gateway"; break;
+            case "TerminateNode": role = "Terminate"; break;
+            case "SignalNode":    role = "Signal"; break;
+            case "FeedFwdNode":   role = "Feed forward"; break;
+            default:              role = "Edge";
+        }
+        return role;
+    }
     
     public ProcessElement(Type type, int x, int y) {
         this.type = type;
@@ -105,6 +161,9 @@ public class ProcessElement {
             g2.setStroke(new BasicStroke(1));
             g2.drawOval(x, y, width, height);
             g2.setStroke(new BasicStroke(1));
+        } else if (barStyle) {
+            drawBar(g2, selected);
+            return;
         } else if (type == Type.EVENT_GENERATOR) {
             // Draw Event Generator - rectangle with outgoing arrow
             Graphics2D g2d = (Graphics2D) g2.create();
@@ -263,6 +322,40 @@ public class ProcessElement {
         }
     }
     
+    /**
+     * Bar style: a filled bar along the element's long axis (rotated with it), and below it the element's name and,
+     * for a transition, its role. An event generator is a green bar.
+     */
+    private void drawBar(Graphics2D g2, boolean selected) {
+        int cx = x + width / 2;
+        int cy = y + height / 2;
+        int t = getDrawWidth();
+        Graphics2D g2d = (Graphics2D) g2.create();
+        g2d.translate(cx, cy);
+        g2d.rotate(Math.toRadians(rotationAngle));
+        if (selected) {
+            g2d.setColor(new Color(100, 150, 255, 80));
+            g2d.setStroke(new BasicStroke(6));
+            g2d.drawRect(-t / 2 - 3, -height / 2 - 3, t + 6, height + 6);
+        }
+        // Classic notation: dark bars (a model's box colours are not used); an event generator is green.
+        Color fill = type == Type.EVENT_GENERATOR ? new Color(34, 160, 70) : new Color(30, 41, 59);
+        g2d.setColor(fill);
+        g2d.fillRect(-t / 2, -height / 2, t, height);
+        g2d.dispose();
+
+        double rad = Math.toRadians(rotationAngle);
+        double bottomOffset = (height / 2.0) * Math.abs(Math.cos(rad)) + (t / 2.0) * Math.abs(Math.sin(rad));
+        int lineTop = (int) (cy + bottomOffset) + 4;
+        g2.setColor(new Color(50, 50, 50));
+        g2.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        FontMetrics fm = g2.getFontMetrics();
+        for (String line : barCaption()) {
+            g2.drawString(line, cx - fm.stringWidth(line) / 2, lineTop + fm.getAscent());
+            lineTop += fm.getHeight();
+        }
+    }
+
     /**
      * Draw a label with wrapping and centering below a center point.
      */
