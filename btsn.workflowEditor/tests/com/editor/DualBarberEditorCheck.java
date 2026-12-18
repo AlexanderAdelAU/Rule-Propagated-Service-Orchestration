@@ -53,6 +53,7 @@ public final class DualBarberEditorCheck {
         check(!Files.exists(process)&&!Files.exists(deployment),"A hand-written process or deployment already exists");
         boolean control = "no-rule".equals(mode);
         boolean reverse = "reverse".equals(mode);
+        boolean binding = "binding".equals(mode);
         Canvas canvas=new Canvas(); canvas.setSize(1120,620); canvas.setProcessType("PetriNet");
         canvas.setDefinitionLocation(process.toFile());
         canvas.useCatalogue(common.resolve("BusinessServiceDefinitions/petrinet/PetriNetModels.json").toFile());
@@ -83,6 +84,18 @@ public final class DualBarberEditorCheck {
             out.setNodeType("GatewayNode"); out.setNodeValue("GATEWAY_NODE");
         }
         guard(done1,"true"); guard(done2,"true");
+        if (binding) {
+            p1.getServiceOperations().get(0).setReturnAttribute("barberOneResult");
+            p2.getServiceOperations().get(0).setReturnAttribute("barberTwoResult");
+            ServiceOperation alternate = p2.getServiceOperations().get(0);
+            List<ServiceArgument> original = new java.util.ArrayList<>(alternate.getArguments());
+            alternate.setArguments(List.of(new ServiceArgument("wrongInput", "String", "String", false)));
+            check(canvas.chainMismatches().stream().anyMatch(m -> m.contains("BUFFER_FULL binding")),
+                  "incompatible alternate input must block deployment");
+            alternate.setArguments(original);
+            check(canvas.chainMismatches().isEmpty(), "compatible original inputs must pass: " + canvas.chainMismatches());
+            System.out.println("EDITOR OVERFLOW BINDING: distinct business outputs, compatible inputs; incompatible input rejected");
+        }
         check("T_in".equals(i1.getTransitionType())&&"T_in".equals(i2.getTransitionType())&&"T_out".equals(o1.getTransitionType())&&"T_out".equals(o2.getTransitionType()),"Canvas did not derive transition types");
         check(canvas.getElements().size()==9 && canvas.getArrows().size()==(control?8:9),"Wrong topology");
         check(canvas.validateServiceContracts().isEmpty(),"Design contracts: "+canvas.validateServiceContracts());
@@ -113,6 +126,11 @@ public final class DualBarberEditorCheck {
         // Reload the saved process, just as File > Open does, before creating the launcher.
         Canvas loaded=new Canvas(); loaded.setDefinitionLocation(process.toFile()); loaded.loadFromJSON(Files.readString(process));
         check(loaded.validatePetriNet().isEmpty()&&loaded.serviceBlockers().isEmpty(),"Reloaded model: "+loaded.validatePetriNet()+loaded.serviceBlockers());
+        if (binding) {
+            check(loaded.getPlaces().stream().anyMatch(p -> p.getServiceOperations().stream().anyMatch(o -> "barberOneResult".equals(o.getReturnAttribute())))
+                && loaded.getPlaces().stream().anyMatch(p -> p.getServiceOperations().stream().anyMatch(o -> "barberTwoResult".equals(o.getReturnAttribute()))),
+                "distinct output bindings must survive normal Deploy and reopen");
+        }
         BuildAndRunGenerator.Plan plan=BuildAndRunGenerator.plan(loaded,process.toFile());
         check(plan.problems.isEmpty(),"Build plan: "+plan.problems);
         check(plan.nodes.size()==2&&plan.nodes.containsAll(List.of("P1","P2"))&&(reverse?"P2_Place":"P1_Place").equals(plan.targets.get("EVENT_GENERATOR")),"Wrong build plan: "+plan.nodes+" "+plan.targets);

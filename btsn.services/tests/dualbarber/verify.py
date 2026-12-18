@@ -96,6 +96,12 @@ if mode=="no-rule":
 else:
     require(routes[(first,other)]>0 and executions[other]>0, "no alternate service completed a haircut")
     require(bool(doubled), "never observed both barbers full / memory exhaustion")
+    if mode=="binding":
+        log = (out/"P1_Place.out.txt").read_text(errors="replace")
+        require(bool(re.search(r"ROUTING: Token \d+ -> 'token'[^\n]*to P2_Place",log)),
+                "original token input binding not observed on overflow publication")
+        require("EDITOR OVERFLOW BINDING:" in (out/"editor.log").read_text(errors="replace"),
+                "editor binding validation evidence missing")
 print("Mode:",mode,"Sent:",len(sent),"Completed:",len(completed),"Failed:",len(failed))
 print("Refusals:",dict(refusals),"Reroutes:",dict(routes),"Both full:",len(doubled),"Executions:",dict(executions))
 report=(out/"analysis.log").read_text(errors="replace")

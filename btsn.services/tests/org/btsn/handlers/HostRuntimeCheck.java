@@ -309,8 +309,8 @@ public final class HostRuntimeCheck {
             ServiceLoader.setRuleVersion("v001", true);
             String facts = "<Assert><Rulebase mapClosure=\"universal\">"
                 + atom("NodeType","GatewayNode")
-                + atom("serviceName","P4_Place","processToken","processToken","token","token","127.0.0.1","4004")
-                + atom("canonicalBinding","processToken","token","token");
+                + atom("serviceName","P4_Place","processToken","processToken","haircutResult","token","127.0.0.1","4004")
+                + atom("canonicalBinding","processToken","haircutResult","token");
             String normal = atom("publishes","P6_Place","GATEWAY_NODE","processToken","127.0.0.1","ip0","4006","true");
             String overflow = atom("publishes","P5_Place","GATEWAY_NODE","processToken","127.0.0.1","ip0","4005","BUFFER_FULL");
             Files.writeString(file, facts + normal + overflow + "</Rulebase></Assert>");
@@ -343,7 +343,7 @@ public final class HostRuntimeCheck {
             check("1150000".equals(header.get("sequenceId")) && "rule-check".equals(header.get(TokenNumbers.ORIGIN))
                 && "1".equals(header.get(ServiceThread.ALLOCATION_POOL)), "same token identity and ownership published");
             check(XPH.findMultipleXMLItems(packet, "//joinAttribute/*").equals(XPH.findMultipleXMLItems(packets.get(0), "//joinAttribute/*")),
-                "original business argument and lifetime preserved");
+                "original input name, business argument and lifetime preserved despite different declared output");
             check(!RoutingMemory.read(header).canAttempt("P4_Place","processToken"), "published token remembers refused source");
             // Removing only the model's overflow rule restores the original drop.
             Files.writeString(file, facts + normal + "</Rulebase></Assert>");

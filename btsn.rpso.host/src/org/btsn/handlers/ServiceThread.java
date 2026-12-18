@@ -178,6 +178,8 @@ class ServiceThread implements Runnable {
 	private final Object refusalRoutingLock = new Object();
 	private ServiceThread refusalRoutingContext;
 	private InfrastructureOutcome emulatedReturn;
+	// The bound invocation identifies the attribute actually available to publish.
+	private String producedAttributeName;
 	private long emulatedDeadline;
 	private EventReactor.BufferDisposition emulatedDisposition;
 	private String emulatedFailurePrefix;
@@ -608,6 +610,7 @@ class ServiceThread implements Runnable {
 		// These were causing stale values when processing different services/transitions
 		nodeType = null;
 		returnAttributeName = null;
+		producedAttributeName = null;
 		
 		jsonAttributes = new jsonLibrary();
 
@@ -1605,12 +1608,14 @@ class ServiceThread implements Runnable {
 			return inputAttr;
 		}
 		
-		// External routing - publish what my binding says I publish
-		if (returnAttributeName != null && !returnAttributeName.equals("null")) {
-			logger.debug("ROUTING: External to " + destService + " -> '" + returnAttributeName + "'");
-			return returnAttributeName;
+		// External routing publishes the attribute actually supplied by the bound
+		// invocation. Non-invoking control roles retain their declared binding.
+		String output = producedAttributeName != null ? producedAttributeName : returnAttributeName;
+		if (output != null && !output.equals("null") && !output.isEmpty()) {
+			logger.debug("ROUTING-DEBUG: External to " + destService + " -> '" + output + "'");
+			return output;
 		}
-		
+
 		// FAIL LOUDLY - no silent defaults
 		logger.error("ROUTING: FATAL - External routing failed");
 		logger.error("ROUTING: Source service: " + serviceName + ", Operation: " + operationName);
@@ -2452,6 +2457,9 @@ class ServiceThread implements Runnable {
 	/** The only substitution of the Place call; all bound invocations enter here. */
 	private ServiceHelper.ServiceResult invokeBoundPlace(String fullClassName, String operation,
 			ArrayList<?> args, String returnAttrName) {
+		// An emulated return has a decision but no newly produced business data.
+		// Publish the original validated input, under its original name.
+		producedAttributeName = isEmulatedReturn() ? attrMap.get("attributeName") : returnAttrName;
 		if (isEmulatedReturn()) return new ServiceHelper.ServiceResult(emulatedReturn.name(), "String");
 		return completeInvocation(serviceHelper.process(sequenceID.toString(), fullClassName, operation, args, returnAttrName, ruleBaseVersion));
 	}

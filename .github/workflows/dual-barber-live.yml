@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [forward, reverse, no-rule]
+        mode: [forward, reverse, no-rule, binding]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

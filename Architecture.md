@@ -312,7 +312,11 @@ does not select a route according to the origin of the result.
 For the experimental single-alternate policy, explicit model guards and
 token-carried unsuccessful-attempt memory constrain propagation; no
 destination may be discovered or invented by the host. The original business
-data and token ownership are retained, and no new waiting queue or worker is
+data, its input attribute name and token ownership are retained. The refused
+Place has not produced its declared return attribute. The bound invocation
+identifies the attribute actually available to publish through common publication.
+The editor checks that admission-overflow arcs connect compatible single-input
+bindings rather than silently converting data. No new binding language is introduced, and no new waiting queue or worker is
 created for refused tokens. Observation must distinguish a refused admission,
 a successful reroute, a failed business call and an actual Place execution.
 Performance measurements must reflect real executions and must not count

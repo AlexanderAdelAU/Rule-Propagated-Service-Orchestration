@@ -3388,6 +3388,18 @@ public class Canvas extends JPanel {
                     for (Arrow fromUpstream : arrows) {
                         ProcessElement upstream = fromUpstream.getTarget() == tOut ? fromUpstream.getSource() : null;
                         if (upstream == null || upstream.getType() != ProcessElement.Type.PLACE || upstream.getServiceOperations().isEmpty()) continue;
+                        // Admission refusal produces no business output. The original
+                        // named input must be compatible with the alternate's binding.
+                        if ("BUFFER_FULL".equals(toTIn.getDecisionValue())) {
+                            if (upstream.getServiceOperations().size() != 1 || place.getServiceOperations().size() != 1
+                                    || upstream.getServiceOperations().get(0).getArguments().size() != 1
+                                    || place.getServiceOperations().get(0).getArguments().size() != 1
+                                    || !upstream.getServiceOperations().get(0).getArguments().get(0).getName().equals(
+                                            place.getServiceOperations().get(0).getArguments().get(0).getName()))
+                                problems.add("BUFFER_FULL binding from '" + upstream.getLabel() + "' to '" + place.getLabel()
+                                    + "' must preserve the original named input. Both Places must have one operation with the same single input name.");
+                            continue;
+                        }
                         // Boolean services travel as tokens under the deployment's aliases, which the boolean-token adapter matches up.
                         if (isBooleanService(place) || isBooleanService(upstream)) continue;
                         Set<String> publishes = new java.util.LinkedHashSet<>();
