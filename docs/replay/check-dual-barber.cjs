@@ -25,7 +25,9 @@ const final = discardedCountsAt(R,R.end);
 assert.equal([...final.values()].reduce((a,b)=>a+b,0),13);
 assert.equal(final.size,2);
 assert.deepEqual([...final.values()].sort((a,b)=>a-b),[6,7]);
-assert.ok([...final.keys()].every(id=>T.isTIn(T.byId.get(id))));
+// Admission is refused at T_in, but the final unsuccessful routing decision is recorded at T_out.
+assert.deepEqual([...final.entries()].sort(([a],[b])=>a.localeCompare(b)),[["T_out_P1",7],["T_out_P2",6]]);
+assert.ok([...final.keys()].every(id=>T.isTOut(T.byId.get(id))));
 assert.equal(discardedCountsAt(R,R.start).size,0,"rewind clears discards");
 const f=events.find(e=>e.type==="FAILED");
 const before=discardedCountsAtRecordedTime(R,f.t-1);
