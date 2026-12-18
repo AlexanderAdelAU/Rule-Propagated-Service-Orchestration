@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Process Editor-generated Dual_Barber launcher, promoted under a distinct example name.
      The model selects the authored overload schedule; Build reuses it unchanged.
-     See docs/dual-barber/README.md for the isolated host-template queue floor setting. -->
+     The model's T_in buffers set the queue capacity; no host settings are changed. -->
 <project name="Dual_Sleeping_Barber_BuildAndRun" default="run-complete-workflow" basedir=".">
     <property name="process.title" value="petrinet/Workflow/Dual_Sleeping_Barber"/>
     <property name="launcher.profile.file" location="../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json"/>

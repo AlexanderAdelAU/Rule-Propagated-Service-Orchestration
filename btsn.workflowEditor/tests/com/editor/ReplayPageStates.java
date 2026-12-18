@@ -80,8 +80,6 @@ public final class ReplayPageStates {
         switch (s.phase) {
             case AT_TERMINATE: return "end " + label(c, s.terminateNodeId);
             case BUFFERED_AT_TIN: return "wait " + label(c, s.tInId);
-            case REFUSED_AT_TIN: return "refused " + label(c, s.tInId);
-            case REFUSAL_FAILED: return "expired";
             case AT_PLACE: return "at " + label(c, s.currentPlaceId);
             case AT_EVENT_GENERATOR: return "eg " + label(c, s.eventGenId);
             default: return "move " + label(c, s.fromElementId) + ">" + label(c, s.toElementId);

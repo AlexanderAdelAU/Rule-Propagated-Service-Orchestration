@@ -2009,8 +2009,7 @@ public class Canvas extends JPanel {
         List<Color> colors = new ArrayList<>();
         for (TokenAnimState state : animatedTokenStates.values()) {
             // Skip tokens that aren't visible yet or are buffered
-            if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN
-                    || state.phase == Phase.REFUSED_AT_TIN || state.phase == Phase.REFUSAL_FAILED) {
+            if (state.phase == null || state.phase == Phase.BUFFERED_AT_TIN) {
                 continue;
             }
             
@@ -2310,11 +2309,6 @@ public class Canvas extends JPanel {
                 }
                 break;
                 
-            case REFUSED_AT_TIN:
-            case REFUSAL_FAILED:
-                ProcessElement refusedAt = findTransitionByLabel(state.tInId);
-                return refusedAt == null ? null : getElementCenter(refusedAt);
-
             case BUFFERED_AT_TIN:
                 // Buffered tokens are drawn separately by drawBufferedTokensAtTIn
                 return null;
@@ -2346,7 +2340,6 @@ public class Canvas extends JPanel {
                 if (fromPlaceToTout != null && tOutDest != null) return travelAlong(fromPlaceToTout, tOutDest, state.progress);
                 break;
                 
-            case REROUTING_TO_TIN:
             case TRAVELING_TO_NEXT_TIN:
                 // Interpolate from T_out to next T_in - follow arrow path if it has waypoints
                 // Try using fromElementId/toElementId first (more reliable)

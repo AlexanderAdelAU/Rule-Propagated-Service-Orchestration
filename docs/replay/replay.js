@@ -14,7 +14,7 @@ const MIN_VISIBLE_STEP = 250;         // shortest shown passage step (TokenAnima
 
 const PH = { AT_EG: "AT_EVENT_GENERATOR", TO_TIN: "TRAVELING_TO_TIN", BUFFERED: "BUFFERED_AT_TIN",
   TO_PLACE: "TRAVELING_TO_PLACE", AT_PLACE: "AT_PLACE", TO_TOUT: "TRAVELING_TO_TOUT", TO_NEXT: "TRAVELING_TO_NEXT_TIN",
-  TO_TERM: "TRAVELING_TO_TERMINATE", AT_TERM: "AT_TERMINATE", REFUSED: "REFUSED_AT_TIN", EXPIRED: "EXPIRED" };
+  TO_TERM: "TRAVELING_TO_TERMINATE", AT_TERM: "AT_TERMINATE", EXPIRED: "EXPIRED" };
 
 const VERSION_COLORS = { v001: "#e74c3c", v002: "#3498db", v003: "#2ecc71", v004: "#9b59b6",
   v005: "#f39c12", v006: "#1abc9c", v007: "#f1c40f", v008: "#34495e" };
@@ -175,11 +175,8 @@ function buildTimeline(events, T) {
         const dest = ev.toPlace || ev.place, tIn = T.placeToTIn[dest], eg = ev.transition;
         const next = after(i, e => e.place === dest && (e.type === "BUFFERED" || e.type === "ENTER" || e.type === "JOIN_SURVIVOR" || e.type === "BUFFER_FULL"));
         if (!tIn || !next) continue;
-        // A refused customer reaches admission, but never enters the queue or Place.
-        if (next.type === "BUFFER_FULL") {
-          if (T.byId.has(eg)) add(seg(tok, ver, PH.TO_TIN, ev.t, next.t, { from: eg, to: tIn, tIn }));
-          continue;
-        }
+        // A customer refused on arrival is counted at that T_in (refusalCountsAt), not drawn.
+        if (next.type === "BUFFER_FULL") continue;
         // A fork a generator lays straight into a place (an initial marking: a child token, numbered 1-99) shows at the
         // generator and travels to the T_in to arrive at its recorded time (generateApproachToRecordedArrival).
         const k = Number(tok) % 100;
@@ -270,19 +267,13 @@ function buildTimeline(events, T) {
           if (d) add(seg(tok, ver, PH.TO_TERM, ev.t, ev.t + d, { from: tOut, to: term, term }));
           add(seg(tok, ver, PH.AT_TERM, ev.t + d, END, { term }));
         }
-      } else if (ev.type === "BUFFER_FULL") {
-        // This is an admission outcome, not a service invocation or a queued customer.
-        const tIn = T.placeToTIn[ev.place];
-        const next = after(i, e => e.place === ev.place && (e.type === "REROUTED" || e.type === "FAILED"));
-        if (tIn && next) add(seg(tok, ver, PH.REFUSED, ev.t, next.t, { place: ev.place, tIn }));
-      } else if (ev.type === "REROUTED") {
-        // Emulated result reaches the normal T_out. Show the recorded outgoing arc without
-        // creating an ENTER/EXIT or a synthetic visit through the refused Place.
-        const tOut = T.placeToTOut[ev.place], dest = ev.toPlace, tIn = T.placeToTIn[dest];
-        const next = after(i, e => e.place === dest && ["BUFFER_FULL", "BUFFERED", "ENTER", "FAILED"].includes(e.type));
-        if (tOut && tIn && next && T.arcs.has(tOut + "->" + tIn))
-          add(seg(tok, ver, PH.TO_NEXT, ev.t, next.t, { place: dest, from: tOut, to: tIn, tIn, tOut, infrastructure: true }));
+      } else if (ev.type === "BUFFER_FULL" || ev.type === "REROUTED") {
+        // Refusals are counted under the T_in (refusalCountsAt) and stay visible; refused and rerouted
+        // customers are not drawn moving.
       } else if (ev.type === "FAILED") {
+        // A discard after refusal is counted under the T_out (discardedCountsAt), not drawn.
+        const before = evs.slice(0, i).reverse().find(e => e.place === ev.place);
+        if (before && before.type === "BUFFER_FULL") continue;
         // The token's lifetime ran out (or its call failed): it is gone from here on. Show where it went out.
         let last = null;
         for (let k = path.length - 1; k >= 0; k--) {
@@ -306,7 +297,7 @@ function buildTimeline(events, T) {
   const index = new Map(times.map((t, i) => [t, i]));
   const startsByEnd = new Map();
   for (const s of segs) {
-    const passage = s.phase === PH.TO_PLACE || s.phase === PH.AT_PLACE || s.phase === PH.TO_TOUT || s.phase === PH.TO_TERM || s.phase === PH.REFUSED || s.infrastructure;
+    const passage = s.phase === PH.TO_PLACE || s.phase === PH.AT_PLACE || s.phase === PH.TO_TOUT || s.phase === PH.TO_TERM;
     if (!passage || s.e <= s.s) continue;
     const k = index.get(s.e);
     if (!startsByEnd.has(k)) startsByEnd.set(k, []);
@@ -579,7 +570,7 @@ function positionOf(T, s, phase, p) {
     case PH.TO_TIN: case PH.TO_PLACE: case PH.TO_TOUT: case PH.TO_NEXT: case PH.TO_TERM: return along(T, s.from, s.to, p);
     case PH.AT_PLACE: return T.center(s.place);
     case PH.AT_TERM: return T.center(s.term);
-    case PH.BUFFERED: case PH.REFUSED: return T.center(s.tIn);
+    case PH.BUFFERED: return T.center(s.tIn);
   }
   return null;
 }

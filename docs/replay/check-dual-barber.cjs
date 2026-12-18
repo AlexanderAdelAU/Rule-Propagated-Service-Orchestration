@@ -13,12 +13,13 @@ const events = parseEvents(run,T), R = buildTimeline(events,T);
 const count = type => events.filter(e=>e.type===type).length;
 for (const [type,n] of Object.entries({GENERATED:22,BUFFERED:9,ENTER:9,TERMINATE:9,BUFFER_FULL:26,REROUTED:13,FAILED:13})) assert.equal(count(type),n,type);
 assert.equal(R.cutoff,0);
-assert.equal(R.segs.filter(s=>s.infrastructure).length,13);
-assert.equal(R.segs.filter(s=>s.phase===PH.REFUSED).length,26);
-for (const e of events.filter(e=>e.type==="FAILED")) {
-  const segs=R.segs.filter(s=>s.tok===e.token);
-  assert.ok(segs.some(s=>s.phase===PH.EXPIRED),e.token+" final failure not shown");
-  assert.ok(!segs.some(s=>s.phase===PH.AT_PLACE||s.phase===PH.TO_PLACE||s.phase===PH.BUFFERED),e.token+" fictitious visit or queue");
+// Refusals, reroutes and discards are counted, not drawn: a customer who was refused everywhere is never drawn.
+for (const e of events.filter(e=>e.type==="FAILED"))
+  assert.equal(R.segs.filter(s=>s.tok===e.token).length,0,e.token+" discarded customer drawn");
+// A customer served after a reroute is drawn only from its recorded arrival at the barber who took it.
+for (const e of events.filter(e=>e.type==="REROUTED")) {
+  const served=events.find(x=>x.token===e.token&&x.type==="BUFFERED");
+  if (served) assert.ok(R.segs.filter(s=>s.tok===e.token).every(s=>s.s>=served.t),e.token+" drawn before its arrival");
 }
 assert.equal(workflowTimings(events,T).rows.length,22);
 const final = discardedCountsAt(R,R.end);
