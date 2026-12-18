@@ -177,6 +177,16 @@ is a generated example; `check-launchers` prepares it with the other launchers.
 Generated launchers cover one Petri-net or financial process per run; the
 hand-written launchers remain for multi-process and healthcare runs.
 
+For a generator explicitly set to **Random arrivals**, Build and Run writes
+`egN.arrival.choices`, a semicolon-separated list of deployed `Place.operation`
+identities (for example `P1_Place.processToken;P2_Place.processToken`). The shared
+runtime passes it to GenericPetriNetTokenGenerator, which resolves the
+destinations once and uniformly selects one for each independent root.
+`-Darrival.seed=42` is an optional reproducibility override used in CI, not a
+default for normal runs. This does not replace `egN.marking` or change existing
+join/initial-marking behaviour. See the [live dual-barber acceptance](../docs/dual-barber/README.md)
+for the actual generated-launcher test.
+
 `auto-deployment.xml` is a Java/Ant build helper, independent of business
 catalogues. Run its default check target to verify address and rule parsing.
 Only the launcher decision changes; handlers, token scheduling, service

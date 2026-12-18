@@ -1,29 +1,52 @@
-# Dual Barber live acceptance
+# Dual Barber — live acceptance
 
-Research-only branch from PR #251 head a919be8ff1a1be4356d99438ebe2246c2b31ecb4. Do not merge this branch or PR #251 until the acceptance criteria are satisfied and the user approves.
+**Status: passed and merged into main on 18 December 2026.** [PR #253](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/pull/253) includes the validated work from PR #251. Tested commit `044a1afae92b851fd1a2d287bb0c7a32726d9bf0`; merge `d659f064`. These changes postdate Windows release v0.1.4.
 
-The actual Swing Process Editor creates the two Nodes, binds the same ordinary HaircutService to P1/P2, sets both T_in buffers to 3, uses standard Gateway T_out success and BUFFER_FULL equality guards, validates, deploys to separate hosts, saves and reopens, and creates the normal Build and Run launcher. No hand-authored process/rule/deployment fixtures.
+## Model and workload
 
-Three independent runs: forward (customers initially select P1), reverse (customers initially select P2), no-rule (same two nodes but P1's outgoing BUFFER_FULL arc omitted). Each uses a controlled burst of 20 independent arrivals between two isolated arrivals. This intentionally tests the distributed admission and routing feature before adding a random-selection Event Generator mode; the present generator interprets multiple arcs as an initial marking, not choice. A controlled single-entry stream in each run avoids that semantic mismatch and keeps the buffer capacity under a single version. No random-choice claim.
+The actual Swing Process Editor creates two independent Nodes (T_in → Place → T_out), binds the same ordinary HaircutService to P1/P2, sets each T_in buffer to three waiting tokens, and uses standard Gateway T_out transitions. Success leads to termination; an explicit BUFFER_FULL equality guard leads to the other barber's T_in. The editor validates, deploys, saves, reopens and generates the normal Build and Run launcher. No hand-authored process, rule or deployment fixtures are used.
 
-Both live host JVMs and Monitor run through the normal launcher; the host template's queue floor is set to 1 only in the isolated checkout. No service implementation contains orchestration or knows about the other barber. Verification uses the generator's actual identities and timestamps, Monitor events and actual service start/end logs. Require exactly one terminal result per customer; at most one reroute and two refusals per customer; no forks; no business invocation at a refused place; queue saturation exactly 3 per active barber; some successful alternate-service haircuts and some exhausted alternatives; no-route case must never send to the alternate; Monitor structural and temporal checks and infrastructure counts. Raw evidence and editor-rendered diagram retained as CI artifacts.
+Both hosts run in separate JVMs with Monitor using the normal launcher. The isolated test checkout sets the administrative queue floor to one so the model's three-slot business buffers determine capacity. A two-second haircut is ordinary business code with no orchestration logic. Each run issues 22 independent customers: an isolated arrival, a burst of 20, and a recovery arrival. The overload is deliberate, not a prediction of typical customer rejection rates.
 
-The remaining three infrastructure outcomes and random Event Generator selection are separate outstanding work.
+## Live results
 
-## First live result and correction
+[GitHub Actions: all five scenarios](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/actions/runs/50261710935).
 
-Initial live runs all accounted for 22 customers (5 completed, 17 rejected), but both overflow runs found no explicit guard. RuleDeployer emits the normal Gateway condition GATEWAY_NODE, with BUFFER_FULL as the decision value; the separate infrastructure selector erroneously filtered on DECISION_EQUAL_TO. Remove that independent selector. ServiceThread substitutes a standard ServiceResult at the invocation boundary and calls the existing TransitionHandler Gateway/XOR entry point. The normal T_out evaluates the propagated rules and chooses its destination(s). A post-selection lifecycle check retains the agreed explicit-only, single-alternate and no-revisit constraints; it does not evaluate guards. The original business payload remains intact, and the common publication path records REROUTED on successful send rather than a phantom Place EXIT. The no-rule verification now allows administrative queue occupancy of one without counting any business execution.
+| Scenario | Initial choice | Purpose | Status |
+|---|---|---|---|
+| Forward | Barber 1 | Overflow to Barber 2 | PASS |
+| Reverse | Barber 2 | Overflow to Barber 1 | PASS |
+| No rule | Barber 1 | Without an explicit guard, no alternate | PASS |
+| Binding | Barber 1 | Distinct business return aliases; original input preserved | PASS |
+| Random | Uniform random choice per customer | Both directions in one process version | PASS |
 
-Architectural invariant: infrastructure outcomes extend the return vocabulary, never the rule interpretation or destination selection mechanism. Emulated results travel through the same T_out processing as genuine Place returns. The other invocation outcomes and random generator mode remain pending; the live acceptance must be rerun before merging.
+The binding test also temporarily introduces an incompatible input and verifies editor rejection, then restores the compatible contract. The separate declared return aliases survive Deploy and reopen.
 
-## Architectural conformance pass
+### Random arrivals
 
-Refused and admitted packets share preparePacket, parsePayLoad and processControlNode. Only admitted tokens enter join state and record Place entry. Both admission dispositions use TokenNumbers.classify over the same waiting ownership view. The ordinary T_out guard loops consult the reserved return vocabulary rather than the source of the return. Explicit-rule-only, single-alternate and no-revisit constraints remain lifecycle policies. Monitor excludes queue-full rejection from failed business-call counts. The regression spies on common preparation and parser entry. Remaining: alternate-input binding beyond identical contracts, Animator, performance measurement, and the other infrastructure outcomes. No merge before review and full validation.
+The Event Generator's explicit **Random arrivals** setting selects exactly one connected ordinary T_in per independent root, uniformly, using a fixed seed of 42 in CI for reproducibility. Normal user runs are unseeded. This is not a fork, a marking, a load-aware dispatcher or an additional version. With the option off, the existing marking semantics are unchanged. Build and Run passes the actual model's deployed operation identities; the generator resolves addresses once and uses the existing token and publication machinery.
 
-## Binding acceptance
+| Measurement | Barber 1 | Barber 2 |
+|---|---:|---:|
+| Initial customers | 11 | 11 |
+| Completed haircuts | 5 | 4 |
+| Rerouted to the other barber | 6 | 7 |
+| Maximum waiting queue | 3 | 3 |
 
-A fourth editor-generated live scenario sets distinct ordinary return aliases (barberOneResult, barberTwoResult), while both services accept the original token input. The editor must reject an incompatible input and accept the restored model. Deploy and reopen must retain both return aliases. The common bound invocation identifies the actual outgoing attribute, and common publication preserves the input name and value on refusal. The host regression deliberately uses distinct input and return names. This tests named binding compatibility, not arbitrary business-schema equivalence. No data conversion or additional remote lookup. Animator, performance benchmarking and the other reserved outcomes remain outstanding.
+Of the 22 customers, 9 completed and 13 exhausted their alternatives after both barbers refused them. There were zero unaccounted tokens, zero routing loops, no fake business invocations and no forks. Structural and temporal analysis both passed. The equal initial split is the observed seeded result, not a guarantee of random selection.
 
-## Random customer arrivals
+## How the tests verify architecture
 
-The Event Generator now has an explicit Random arrivals setting, persisted in the model. Each generated independent root chooses exactly one outgoing arc uniformly. Existing initial marking and join behaviours are unchanged when the setting is off. The standard Build and Run plan passes the connected deployed operation identities to the existing generator. Deployment addresses are resolved once with the ordinary lookup; per-arrival choice uses the cached destinations and the normal token envelope and send path. No host makes load-balancing decisions. The fifth live scenario uses a fixed random seed for reproducible testing, verifies the generator's per-token choices against actual Monitor events, and retains the controlled overflow and no-rule cases. Initial scope: non-join, distinct deployed single-input operations accepting token. Normal user runs use an unseeded random generator.
+Verification compares actual generator identities and timestamps, Monitor event records and business service start/end logs. Each customer has exactly one terminal outcome, at most one reroute and at most two refusals. A refused Place never executes that customer. The no-rule case cannot send to the alternate. Actual queue saturation, conservation, identity and Monitor counts are checked. CI retains raw logs, generated model and launcher, and an editor-rendered diagram as run artifacts subject to retention.
+
+Host-level regressions verify common packet preparation, parser and control dispatcher entry, canonical input preservation, unchanged token ownership and lifetime, model rule changes and cycle prevention. All seven shared infrastructure suites, the live Dining Philosophers regression and Windows distribution build also passed at the tested commit.
+
+## Architectural reasoning
+
+The first live test exposed that a separate infrastructure selector interpreted a compiled Gateway guard incorrectly. The correction removed the selector and emulated a standard Place result at the bound invocation boundary. The normal T_out evaluates the ordinary propagated rules. Post-selection lifecycle checks preserve explicit-only routing, a single alternate, token lifetime and unsuccessful-attempt memory.
+
+**We extend the vocabulary of return values, not the routing architecture.** Redundancy belongs to the process model. The business service does not know about its alternate.
+
+See [infrastructure routing](../infrastructure-routing/README.md) and [Architecture.md](../../Architecture.md#architectural-invariant-for-infrastructure-outcomes).
+
+Remaining work: dedicated Animator support for BUFFER_FULL/REROUTED, comparative performance benchmarking, broader business-schema compatibility and the other reserved invocation outcomes. This is a live research acceptance test, not a production resilience or delivery guarantee.

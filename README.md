@@ -6,7 +6,7 @@ Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration ar
 
 **RPSO uses Petri net concepts to orchestrate ordinary callable services as a formally defined, distributed system. The services keep their code unchanged, and RPSO's hosts can all run on one machine or be spread across a network, calling services that are both local or remote.**
 
-RPSO is an orchestration infrastructure. You draw a process, and generic hosts carry it out across machines and organisations with no central engine. Inside RPSO the workflow moves as tokens: each token carries its data from host to host, and the hosts route it by the rules installed from your model. Rules are never carried in tokens: deploying a process installs its rules on each host before its first token is sent, and a token carries only its data and its version. A Place reaches a service through an adapter, which turns the arriving token into the call and the service's answer back into a result and a route. So any service, new or existing, is called as it is, where it already runs: a REST endpoint or a method of a Java class.
+RPSO is an orchestration infrastructure. You draw a process, and generic hosts carry it out across machines and organisations with no central engine. Inside RPSO the workflow moves as tokens: each token carries its data from host to host, and the hosts route it by the rules installed from your model. Rules are never carried in tokens: deploying a process installs its rules on each host before its first token is sent, and a token carries business data, its version and execution metadata, never rules. A Place reaches a service through an adapter, which turns the arriving token into the call and the service's answer back into a result and a route. So any service, new or existing, is called as it is, where it already runs: a REST endpoint or a method of a Java class.
 
 The smallest proof is a process with one step. Say an online store relies on a remote Payment Service. Bind its existing REST endpoint to a **Place** in a Petri-net-based model and connect the transitions that govern it. RPSO then orchestrates every payment through that Place: it makes the call, routes on the service's own answer and records what happened, without changing any of your existing code. That one step is already enough to see what happens when order volumes rise, calls become slow or the service fails.
 
@@ -23,6 +23,8 @@ Explore recorded executions of Petri-net workflows across distributed hosts. Wat
 *Getting started · Petri net patterns · Claims and inventory · Credit and lending · Healthcare*
 
 > **Just want to run RPSO without reading all this first?** [Download the Windows release package](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/download/v0.1.4/RPSO-v0.1.4-Windows.zip), extract the ZIP, and double-click `START_RPSO.bat`. The [release page](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/releases/tag/v0.1.4) has a short, five-step first-run tutorial. (Windows with JDK 17 or 21 recommended.)
+>
+> The v0.1.4 download predates the model-defined buffer-full recovery and random-arrival features described below; those are available in the current source on `main`.
 
 ## Start with one service
 
@@ -55,6 +57,7 @@ This is a measured test of a running service, not a replacement for dedicated lo
 The payment test is a starting point. Add more Places and RPSO can coordinate a larger workflow without a central engine:
 
 - **BPMN-style control flow.** Gateways route on a service's own answer, forks run branches in parallel and joins wait for all of them, merges take whichever path arrives, and a signal can start a compensation process that undoes earlier work.
+- **Model-defined redundancy.** A full T_in buffer can produce the infrastructure return value `BUFFER_FULL`. The host applies the same T_out rules as for a business-service return, and sends the original token to an alternate Place only if an explicit guard in the process model permits it. No central coordinator or changes to the business service are needed.
 - **Several versions at once.** Different versions of a process run on the same hosts at the same time, each deployed and measured separately. Where they share a service, the lower-numbered version takes priority ([Priority at a shared service](ServiceTutorial.md#priority-at-a-shared-service)).
 - **Changes on the fly.** A new version of a process can be published to hosts that are already running. No host restarts, and tokens already in flight finish under the version they started with ([Change a running process](Reference.md#8-change-a-running-process)).
 - **Process-driven infrastructure.** Everything RPSO does is a process, with no custom glue code. Host initialisation and record collection are themselves Petri-net processes (administrative version `v999`), deployed on the same hosts as the business workflow, and compensation and service-data requests are processes too ([A run, phase by phase](Architecture.md#a-run-phase-by-phase)).
@@ -62,6 +65,14 @@ The payment test is a starting point. Add more Places and RPSO can coordinate a 
 - **Measured and replayed.** However large the process grows, every run can be measured and replayed against the same model.
 
 [Where RPSO fits](#where-rpso-fits) compares it with workflow engines, service meshes and load-testing tools.
+
+### Model-defined redundancy in action
+
+Consider two barbers, each an independent Node (T_in → Place → T_out) with its own buffer and the same ordinary haircut service. The Event Generator can select either barber at random for each independent customer. If a barber's buffer is full, its host emulates a Place return of `BUFFER_FULL`; the installed T_out rules decide whether the original customer goes to the other barber. A refused Place is not called. The token remembers unsuccessful attempts so it cannot circulate indefinitely between full buffers.
+
+In the [live dual-barber acceptance experiment](docs/dual-barber/README.md), both barbers received 11 initial customers, nine haircuts completed, 13 customers exhausted their alternatives and every one of the 22 tokens was accounted for. Both queues stayed within their configured capacity of three waiting tokens, and structural and temporal analysis passed. The controlled no-rule experiment confirmed that removing the guard removes the alternate route.
+
+**Redundancy is a property of the process model, not autonomous host behaviour.** The implementation currently handles buffer-full admission refusals, not general service or host failures. The [infrastructure routing design](docs/infrastructure-routing/README.md) explains the limits and the common processing path.
 
 ## How RPSO works
 
@@ -127,7 +138,7 @@ They work together: the same service can sit behind a mesh, take raw load from k
 
 | | Central orchestration | Event-driven choreography | RPSO |
 |---|---|---|---|
-| **Where the control logic lives** | In the engine, which directs each step | Spread through the services, each reacting to events | In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. **Tokens carry data and a version label, never rules.** |
+| **Where the control logic lives** | In the engine, which directs each step | Spread through the services, each reacting to events | In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. **Tokens carry data, a version label and execution metadata, never rules.** |
 | **Network path** | Service ↔ engine ↔ service | Service → event broker → service | Host → host directly, with no engine or broker in the path |
 | **Where you see the workflow** | The engine's state | Pieced together from events | The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model. |
 | **What services know** | They are called by the engine | The events they publish and consume | Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call. |
@@ -144,7 +155,7 @@ RPSO already works with current practice:
 <details>
 <summary><b>Do tokens carry the rules?</b></summary>
 
-No. Tokens carry data and a version label, never rules. Deploying a process compiles its Petri-net model into rules, one share per Node, and installs each share on the host that runs that Node, once, before the first token is sent. Each host keeps several versions' rules side by side; when a token arrives, its version label selects which of the host's installed rules apply. Services never see rules either: the host applies them, and an adapter calls the service unchanged ([A token through an orchestration host](Architecture.md#a-token-through-an-orchestration-host)).
+No. Tokens carry data, a version label and execution metadata, never rules. Deploying a process compiles its Petri-net model into rules, one share per Node, and installs each share on the host that runs that Node, once, before the first token is sent. Each host keeps several versions' rules side by side; when a token arrives, its version label selects which of the host's installed rules apply. Services never see rules either: the host applies them, and an adapter calls the service unchanged ([A token through an orchestration host](Architecture.md#a-token-through-an-orchestration-host)).
 </details>
 
 <details>
@@ -156,7 +167,7 @@ There isn't one. Deploying a process installs its rules on each host that runs o
 <details>
 <summary><b>How does this relate to BPMN?</b></summary>
 
-RPSO borrows BPMN's control ideas and expresses them as control roles on Petri-net transitions: an exclusive or inclusive gateway becomes a **G** transition that routes on the service's answer, taking every arc whose guard matches (arcs that share a guard run in parallel), a parallel gateway becomes a fork with a **J** join, a merge that takes whichever path arrives becomes **M**, an end event becomes **T**, and a signal that starts a compensation process becomes ***S***. The underlying Petri-net semantics give each of these an exact meaning, which is what lets a recorded run be checked and replayed against the model. One difference from a plain Petri net: there, choice is a conflict, with several transitions competing for one token and no telling which fires; RPSO has no such conflict, because each token is addressed to its next service and a gateway's route is chosen by the data the service returns. RPSO does not read or write BPMN files; processes are drawn in its own editor.
+RPSO borrows BPMN's control ideas and expresses them as control roles on Petri-net transitions: an exclusive or inclusive gateway becomes a **G** transition that routes on the service's answer, taking every arc whose guard matches (arcs that share a guard run in parallel), a parallel gateway becomes a fork with a **J** join, a merge that takes whichever path arrives becomes **M**, an end event becomes **T**, and a signal that starts a compensation process becomes ***S***. The underlying Petri-net semantics give each of these an exact meaning, which is what lets a recorded run be checked and replayed against the model. One difference from a plain Petri net: there, choice is a conflict, with several transitions competing for one token and no telling which fires; RPSO has no such conflict, because each token is addressed to its next service and a gateway's route is chosen by the return value, whether produced by the service or emulated by the infrastructure. RPSO does not read or write BPMN files; processes are drawn in its own editor.
 </details>
 
 <details>
@@ -168,7 +179,9 @@ Each version has its own event generator, its own rules and its own records, so 
 <details>
 <summary><b>What happens when a service or a host fails?</b></summary>
 
-A token stops at a Place when its service returns an error, can't be reached, or takes longer than the Place's **Wait up to** time, and the reason is recorded. The analysis counts these as failed calls, and the replay shows each token stopping there. A token that outlives its lifetime, for example while queued, is dropped and reported as expired. Messages between hosts are UDP with no retransmission, so if a host stops, the tokens sent to it are lost and the analysis reports those workflows as incomplete. RPSO records failures so you can study them. It does not retry, fail over or yet route a failed token to a compensation process.
+On current `main`, a full buffer is a model-routable admission outcome: `BUFFER_FULL`. An explicit T_out guard may send the original token to a compatible alternate Place without calling the refused service. Without that guard, or when alternatives are exhausted, the refusal is terminal. The Monitor distinguishes a refused admission and reroute from a failed business call.
+
+A service error, unreachable endpoint or expiry of the configured **Wait up to** time still stops the token and records the reason; automatic recovery from these invocation failures is not implemented. A token that outlives its lifetime is reported as expired. Messages between hosts are UDP with no retransmission, so a stopped host can leave workflows incomplete. RPSO does not provide automatic retry, general host failover or automatic compensation. Visual replay of the new refusal/reroute events and performance benchmarking are follow-up work.
 </details>
 
 <details>
@@ -230,6 +243,7 @@ For detailed instructions and technical background, see [Reference.md](Reference
 
 **How RPSO works**
 
+- [Model-defined infrastructure routing](docs/infrastructure-routing/README.md) and [live dual-barber acceptance](docs/dual-barber/README.md)
 - [How RPSO is implemented](Architecture.md): terminology, runtime programs, hosts, rule deployment, token execution, run phases and network ports
 - [Inside each host](Reference.md#inside-each-host)
 - [From the architecture pattern to a running service](Reference.md#from-the-architecture-pattern-to-a-running-service): from one Place to six, and the financial and healthcare workflows

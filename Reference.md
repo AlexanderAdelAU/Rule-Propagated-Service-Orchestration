@@ -420,9 +420,10 @@ Use **Arrow (drag)**, or **Arrow (click waypoints)** to bend the return route.
 ### Forks and joins
 
 - **An event generator is not a step of the process.** It issues one version's tokens, shaped for the services it feeds.
-- **A generator has one of two roles, set by its arcs:**
+- **A generator's role is determined by its arcs and explicit Random arrivals setting:**
   - **Arrivals** (an open process): one arc, into an ordinary T_in, with no count. It sends one token per arrival into that place, at its rate.
-  - **Initial marking** (a closed net's starting tokens, M₀): any of these:
+  - **Random arrivals** (an open process): enable **Random arrivals (one outgoing arc per token)** in the generator's Attributes. Draw at least two arcs to distinct deployed ordinary T_in destinations with one operation accepting `token` and no marking count. Every independent root chooses exactly one uniformly; no fork or new version is created.
+  - **Initial marking** (a closed net's starting tokens, M₀), when Random arrivals is off: any of these:
     - an arc into a JoinNode T_in (`TrafficLight_Workflow`);
     - several arcs (`Rendezvous_Workflow`: one token each into Left and Right, which meet at a join);
     - an arc with a count.
@@ -440,7 +441,7 @@ Use **Arrow (drag)**, or **Arrow (click waypoints)** to bend the return route.
   - All marked tokens start as one workflow, so a marking holds at most 99 tokens.
   - Marked tokens join only with tokens of the same marking.
   - For a stream of arrivals that forks, give the generator one arc and make its place's T_out a ForkNode (below).
-- **In the launcher:** Build writes `eg1.marking` (`P1_Place.processToken=token;P2_Place.processToken=token`) and `eg1.tokens`, the total. A single join keeps `eg1.join.inputs`.
+- **In the launcher:** Random arrivals writes `eg1.arrival.choices` (semicolon-separated `Place.operation` identities); optional `-Darrival.seed=42` makes a test repeatable. For an initial marking, Build writes `eg1.marking` (`P1_Place.processToken=token;P2_Place.processToken=token`) and `eg1.tokens`, the total. A single join keeps `eg1.join.inputs`.
 - **A fork is a place's T_out.** Lead the generator to a first place, set that place's T_out **Node Type** to `ForkNode`, and draw an arc from it to each branch's T_in.
   - Each token's children are numbered N01, N02, ..., one per branch.
 - **A join is the T_in of a place.** Set the T_in's **Node Type** to `JoinNode`; the place's host waits for one child from each arc.
@@ -1547,8 +1548,7 @@ The queue starts at the host's default (`maxQueue` in `loaderSettings.xml`,
 50), and the buffers of versions with live tokens there are taken from it; the
 queue grows only when together they need more. A version's buffer counts from
 the arrival of its first token there until every one of its tokens there has
-passed its lifetime (`notAfter`). A token arriving at a full queue is turned
-away and reported. Choose buffers from what the Node can sustain: there is no
+passed its lifetime (`notAfter`). A full queue refuses admission, subject to the existing join reserve. An explicit `BUFFER_FULL` equality guard on the Place's Gateway/XOR T_out can route the original token to one compatible single-input alternate through the normal control path; otherwise it is turned away and reported. See [model-defined infrastructure routing](docs/infrastructure-routing/README.md). Choose buffers from what the Node can sustain: there is no
 other upper limit. See Queueing in [Inside an orchestration host](Architecture.md#inside-an-orchestration-host).
 
 A business service consumes its named inputs and returns a result. Where routing

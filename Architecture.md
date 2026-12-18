@@ -143,8 +143,11 @@ flowchart TB
 - **Receiving a token.** `EventReactor` listens on the operation's token socket. It
   decompresses each message (GZIP) and reassembles messages that were split into chunks.
 - **Queueing.** `Scheduler` drops a token whose lifetime (`notAfter`) has passed, and reports it.
-  At a full queue it drops and reports an arriving token too, unless part of a join for that
-  token's workflow is already waiting at the operation, so the join can still complete. The queue
+  At a full queue, admission refuses an arriving token unless the existing join-partner reserve
+  permits it. A genuine full-buffer refusal can enter the common control path as the reserved
+  return value `BUFFER_FULL`; an explicit compatible T_out guard may reroute it, otherwise the
+  refusal is terminal. The refused token is not queued and does not invoke the Place Service.
+  The queue
   is the T_in's buffer, shared by every version installed at the operation. Each version's rules
   carry the buffer its model sets on that T_in (`QueueLimit`). A version's buffer counts while it
   holds a lease on the operation: each of its tokens arriving there extends the lease to that
@@ -170,7 +173,7 @@ flowchart TB
   next service and operation, its channel and port, and the guard value each route needs.
   `EventPublisher` sends the token on, compressed, and split into chunks if it is large.
 - **Recording.** `PetriNetInstrumentationHelper` writes every event (GENERATED, BUFFERED,
-  ENTER, EXIT, FORK, FORK_CONSUMED, JOIN_CONSUMED, TERMINATE, FAILED) to the host's own
+  ENTER, EXIT, FORK, FORK_CONSUMED, JOIN_CONSUMED, TERMINATE, FAILED, BUFFER_FULL, REROUTED) to the host's own
   Derby database, on the host's own clock. A signal transition records TERMINATE; the
   process it launches starts with GENERATED. BUFFERED is timed when the token joined the operation's queue,
   and ENTER when the orchestration thread took it from the queue, so a token waiting in the queue is
@@ -253,8 +256,10 @@ service call, and compares the guard values with the routing value the service r
 
 ## A token through an orchestration host
 
-Once a version's rules are installed, every token takes the same path through each orchestration host
-it reaches, whatever the Place Service does:
+Once a version's rules are installed, admitted tokens follow the common execution path through
+each orchestration host, whatever the Place Service does. The sequence below shows normal
+admission and invocation; a buffer-full refusal uses the same framework functions with an
+emulated invocation result, as described immediately afterwards:
 
 ```mermaid
 sequenceDiagram
@@ -309,7 +314,7 @@ substitute a standard service result instead of calling the business code.
 T_out evaluates that value by the same rules used for ordinary returns; it
 does not select a route according to the origin of the result.
 
-For the experimental single-alternate policy, explicit model guards and
+For the implemented single-alternate policy, explicit model guards and
 token-carried unsuccessful-attempt memory constrain propagation; no
 destination may be discovered or invented by the host. The original business
 data, its input attribute name and token ownership are retained. The refused
@@ -322,8 +327,13 @@ a successful reroute, a failed business call and an actual Place execution.
 Performance measurements must reflect real executions and must not count
 a bypass as a service call.
 
-This is an invariant for changes under review, not a claim that every
-infrastructure outcome or replay capability is already released.
+This invariant is enforced on `main` and covered by the live dual-barber and host runtime
+regressions. The currently active infrastructure-generated outcome is `BUFFER_FULL`.
+`SERVICE_UNAVAILABLE`, `SERVICE_TIMEOUT` and `INVOCATION_FAILED` are reserved names with
+classification support, not active recovery routes. General host recovery, automatic retries,
+refusal/reroute animation and performance benchmarking remain outstanding.
+See [infrastructure routing](docs/infrastructure-routing/README.md) and
+[dual-barber acceptance](docs/dual-barber/README.md).
 
 ## A token on the wire
 
@@ -352,6 +362,11 @@ A token's number tells the host its version and its workflow. Version v001 numbe
 from 1,000,000 and v002 from 2,000,000. Each workflow takes a block of 10,000, so
 1030000 is the fourth workflow of v001, and 1030001 and 1030002 are the children of its
 fork. A join waits for the children of one workflow in one version.
+
+The header also carries execution metadata such as token ownership and optional
+`routingMemory`. The latter records unsuccessful logical Place/operation attempts in the
+current recovery episode and the last infrastructure outcome. It is cleared after a successful
+business invocation; neither business code nor a token carries the installed rules.
 
 ### What a Place can see: no shared workflow context
 
@@ -399,6 +414,13 @@ process run with no central engine.
 | Phase 3: collect | Each host's collection Place (`Pn_CollectorService`) sends its records to Monitor (again a v999 process). The run waits until Monitor has a receipt from every host for every version |
 | Analyse | `PetriNetAnalyzer` reconstructs each workflow from the records. The editor's Run window runs it when a run finishes (through the launcher's `analyse` target) and replays the report |
 
+An Event Generator can issue independent arrivals into one Place, set an initial marking
+once, or (when explicitly configured for Random arrivals) choose one of several ordinary
+T_in destinations uniformly for each independent root. The editor persists that choice;
+Build and Run passes the deployed operation identities to the existing generator, which
+resolves their addresses before firing. It does not create a fork, a load-aware dispatcher
+or a second version. Existing initial markings are unchanged.
+
 Initialisation and collection are processes like any other: they are drawn, deployed and
 run on the same hosts. Monitor sits outside the business process: no business token
 passes through it.
@@ -412,7 +434,9 @@ passes through it.
   `CONSOLIDATED_MARKING_EVOLUTION`).
 - **Reconstructed, not assumed.** `PetriNetAnalyzer` rebuilds each workflow per version:
   its root, its fork children, which child continued after each join, and how it ended.
-  Only then does it count completions or measure times.
+  Only then does it count completions or measure times. A BUFFER_FULL admission and its
+  REROUTED publication are separate observations, not a fabricated Place ENTER or EXIT.
+  The Monitor analysis supports these events; their dedicated visual replay is still pending.
 - **Clocks.** Each host stamps events with its own clock. The analysis bounds the
   differences between machines from causal order (a token cannot arrive before it was
   sent), and the replay and cross-machine timings use those bounds.

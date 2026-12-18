@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RPSO: Rule-Propagated Service Orchestration — decentralised execution of Petri-net-based process models</title>
-<meta name="description" content="Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry only data and a version, never rules.">
+<meta name="description" content="Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry data, a version and execution metadata, never rules.">
 <meta name="author" content="Alexander Cameron">
 <link rel="canonical" href="https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="RPSO: Rule-Propagated Service Orchestration — decentralised execution of Petri-net-based process models">
-<meta property="og:description" content="A decentralised orchestration architecture: coordination rules derived from a Petri-net-based process model are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry only data and a version, never rules.">
+<meta property="og:description" content="A decentralised orchestration architecture: coordination rules derived from a Petri-net-based process model are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry data, a version and execution metadata, never rules.">
 <meta property="og:url" content="https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/">
 <meta property="og:image" content="https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/images/emergency-department-concurrent.png">
 <script type="application/ld+json">
@@ -17,7 +17,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
   "name": "RPSO: Rule-Propagated Service Orchestration",
-  "description": "A decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry only data and a version, never rules. Services are bound to places; each host follows locally installed rules; every run is recorded, measured and replayed against the model.",
+  "description": "A decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine. Deploying a process installs its rules on each host; tokens carry data, a version and execution metadata, never rules. Services are bound to places; each host follows locally installed rules; every run is recorded, measured and replayed against the model.",
   "codeRepository": "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration",
   "url": "https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/",
   "programmingLanguage": "Java",
@@ -74,7 +74,7 @@
 <main>
   <p class="eyebrow">RPSO · Research and design platform</p>
   <h1>Rule-Propagated Service Orchestration</h1>
-  <p class="lede">RPSO uses Petri net concepts to orchestrate ordinary callable services as a formally defined, distributed system. The services keep their code unchanged. It is an orchestration infrastructure: you draw a process, and generic hosts carry it out across machines and organisations with no central engine, calling your existing services (a REST endpoint or a method of a Java class) where they already run. <b>Deploying a process installs its rules on each host; tokens carry only data and a version, never rules.</b></p>
+  <p class="lede">RPSO uses Petri net concepts to orchestrate ordinary callable services as a formally defined, distributed system. The services keep their code unchanged. It is an orchestration infrastructure: you draw a process, and generic hosts carry it out across machines and organisations with no central engine, calling your existing services (a REST endpoint or a method of a Java class) where they already run. <b>Deploying a process installs its rules on each host; tokens carry data, a version and execution metadata, never rules.</b></p>
 
   <nav class="actions" aria-label="Get started">
     <a class="primary" href="https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration">View the project on GitHub</a>
@@ -87,7 +87,7 @@
   <table class="compare">
     <thead><tr><th></th><th>Central orchestration<br><span class="eg">Temporal, Camunda, AWS Step Functions</span></th><th>Event-driven choreography<br><span class="eg">services over Kafka or EventBridge</span></th><th>RPSO</th></tr></thead>
     <tbody>
-      <tr><th>Where the control logic lives</th><td>In the engine, which directs each step</td><td>Spread through the services, each reacting to events</td><td>In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. <b>Tokens carry data and a version label, never rules.</b></td></tr>
+      <tr><th>Where the control logic lives</th><td>In the engine, which directs each step</td><td>Spread through the services, each reacting to events</td><td>In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. <b>Tokens carry data, a version label and execution metadata, never rules.</b></td></tr>
       <tr><th>Network path</th><td>Service ↔ engine ↔ service</td><td>Service → event broker → service</td><td>Host → host directly, with no engine or broker in the path</td></tr>
       <tr><th>Where you see the workflow</th><td>The engine's state</td><td>Pieced together from events</td><td>The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model.</td></tr>
       <tr><th>What services know</th><td>They are called by the engine</td><td>The events they publish and consume</td><td>Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call.</td></tr>
@@ -105,8 +105,9 @@
   <h2>What it does</h2>
   <ul class="points">
     <li><b>Binds services you already have</b>A Java class or any REST endpoint becomes a Place in a Petri-net-based model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
-    <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host. Rules are never carried in tokens: deploying a process installs them on each host before its first token is sent, and a token carries only its data and its version.</li>
-    <li><b>BPMN-style control</b>Gateways route on a service's own answer; forks, joins, merges, and signals that start a compensation process.</li>
+    <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host. Rules are never carried in tokens: deploying a process installs them on each host before its first token is sent, and a token carries data, its version and execution metadata, never rules.</li>
+    <li><b>BPMN-style control</b>Gateways route on return values; forks, joins, merges, and signals that start a compensation process.</li>
+    <li><b>Model-defined redundancy</b>A full buffer can return <code>BUFFER_FULL</code> through the ordinary T_out rules. An explicitly guarded alternate receives the original token without a central coordinator or any change to the business service.</li>
     <li><b>Several versions at once</b>Versions share the same hosts, each measured separately; where they share a service, the lower version is served first.</li>
     <li><b>Changes on the fly</b>A new version can be published to running hosts. Tokens already moving finish under the version they started with.</li>
     <li><b>Across organisations</b>Steps can run on different machines, or in different organisations that each run their own hosts.</li>
@@ -124,10 +125,15 @@
      <a href="docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/healthcare/Workflow/Stroke_Code_With_Emergency_Department.json&amp;run=../../btsn.common/AnalysisFolder/Healthcare/Stroke_Code_With_Emergency_Department.txt">A stroke code across four organisations</a></p>
   <p>Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process, as the two larger runs above show.</p>
 
+  <h2>Model-defined redundancy: two live barbers</h2>
+  <p>Each barber is a Node (T_in &rarr; Place &rarr; T_out) with its own buffer. An Event Generator randomly selects one barber per independent customer. If that barber's buffer is full, the host emulates a Place return of <code>BUFFER_FULL</code>. The existing T_out rules decide whether to send the same customer to the other barber. The refused Place is not called, and the token's unsuccessful-attempt history prevents an endless loop.</p>
+  <p class="stats">Live random-arrival test: 22 customers, 11 initially at each barber; 9 completed, 13 exhausted their alternatives, no unaccounted tokens or routing loops. Both waiting buffers stayed within capacity 3. Structural and temporal analysis passed.</p>
+  <p><b>Redundancy is a property of the process model, not autonomous host behaviour.</b> <a href="https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/blob/main/docs/dual-barber/README.md">Read the live acceptance results</a>. Available on current source main; Windows release v0.1.4 predates this feature. General service/host failure recovery, automatic retries, dedicated refusal/reroute replay and performance benchmarking are not yet provided.</p>
+
   <h2>Questions people ask</h2>
   <dl>
     <dt>Do tokens carry the rules?</dt>
-    <dd>No. Tokens carry data and a version label, never rules. Deploying a process installs each Node's rules on its host once, before the first token is sent; each host keeps several versions side by side, and a token's version selects which rules apply. Services never see rules: the host applies them.</dd>
+    <dd>No. Tokens carry data, a version label and execution metadata, never rules. Deploying a process installs each Node's rules on its host once, before the first token is sent; each host keeps several versions side by side, and a token's version selects which rules apply. Services never see rules: the host applies them.</dd>
     <dt>Where is the engine?</dt>
     <dd>There isn't one. Deploying a process installs its rules on each host that runs one of its Nodes; each host decides locally and sends tokens straight to the next host.</dd>
     <dt>How does this relate to BPMN?</dt>

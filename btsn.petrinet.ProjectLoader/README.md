@@ -49,3 +49,13 @@ alone. Developers can run `btsn.services/build.xml` with `check-launchers` to
 configure and prepare all 22 Financial/model Ant entry points, check JAR-only classpaths and
 resolve their workflow contracts without starting services. The check reuses
 the JARs it has just built; ordinary launcher execution always builds them.
+
+## Model-defined redundancy experiment
+
+The [live dual-barber acceptance](../docs/dual-barber/README.md) generates a
+normal Build and Run launcher from the actual Process Editor, rather than
+shipping a hand-written launcher. It exercises bounded buffers, explicit
+BUFFER_FULL guards, compatible named inputs and random independent arrivals
+on two hosts. All five scenarios passed on the source merged into main on
+18 December 2026. See [infrastructure routing](../docs/infrastructure-routing/README.md)
+for supported scope and current limitations.
