@@ -49,7 +49,7 @@ public final class ServiceRegistryCheck {
         catch (java.io.IOException expected) { check(expected.getMessage().contains("redefines the standard service AlwaysTrueService"), expected.getMessage()); }
         check(ServiceRegistry.tooltip("a < b\nc").equals("<html><div style='width:300px'>a &lt; b<br>c</div></html>"), "Tooltip not escaped and wrapped");
         registry.loadDeployment(new File(common, "ServiceDeploymentFolder/petrinet/TrafficLightModels.json"));
-        check(new java.util.TreeSet<>(registry.services()).equals(new java.util.TreeSet<>(Arrays.asList("StochasticService", "AlwaysTrueService"))), "Petri-net dropdown should offer the random and the always-true service: " + registry.services());
+        check(new java.util.TreeSet<>(registry.services()).equals(new java.util.TreeSet<>(Arrays.asList("StochasticService", "AlwaysTrueService", "HaircutService"))), "Petri-net dropdown should offer the three standard Boolean services: " + registry.services());
         check(registry.instances("StochasticService", "processToken").size() == 6, "Repeated instances missing");
         check(!registry.validateEndpoint("TypoService", "processToken", "token", Arrays.asList("token"), "boolean-token").isEmpty(), "Unknown service accepted");
         check(!registry.validateEndpoint("StochasticService", "typo", "token", Arrays.asList("token"), "boolean-token").isEmpty(), "Unknown operation accepted");
@@ -62,7 +62,7 @@ public final class ServiceRegistryCheck {
         check(!registry.validateEndpoint(c.service, c.operation, c.output, c.inputs, "boolean-token").isEmpty(), "JSON service accepted Boolean adapter");
         Canvas canvas = new Canvas();
         String[] models = {"petrinet/Workflow/TrafficLight_Workflow", "petrinet/Workflow/P1_P2_Deterministic_Workflow", "petrinet/Workflow/P1_to_P6_Double_Join_Workflow",
-            "petrinet/Workflow/P1_Tutorial_Workflow", "petrinet/Workflow/P1_P2_Workflow", "petrinet/Workflow/P1_P2_ForkCompanion_Workflow", "petrinet/Workflow/P1_P2_P3_P4_Fork_Join_Workflow",
+            "petrinet/Workflow/Dual_Sleeping_Barber", "petrinet/Workflow/P1_Tutorial_Workflow", "petrinet/Workflow/P1_P2_Workflow", "petrinet/Workflow/P1_P2_ForkCompanion_Workflow", "petrinet/Workflow/P1_P2_P3_P4_Fork_Join_Workflow",
             // Business processes open with the catalogue reached through their own service deployment.
             "financial/Workflow/FinancialSystem_P1_P5_Workflow", "financial/Workflow/FinancialSystem_Stage3_PreScreen_Workflow", "financial/Workflow/FinancialSystem_P1_Simple",
             "healthcare/Workflow/Emergency_Department_Patient_Workflow", "healthcare/Workflow/Federated_Radiology_Workflow", "healthcare/Workflow/Triage_Workflow", "healthcare/Workflow/Triage_CanaryTest_Workflow"};

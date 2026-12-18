@@ -72,4 +72,4 @@ The first live test exposed that a separate infrastructure selector interpreted 
 
 See [infrastructure routing](../infrastructure-routing/README.md) and [Architecture.md](../../Architecture.md#architectural-invariant-for-infrastructure-outcomes).
 
-Remaining work: dedicated Animator support for BUFFER_FULL/REROUTED, comparative performance benchmarking, broader business-schema compatibility and the other reserved invocation outcomes. This is a live research acceptance test, not a production resilience or delivery guarantee.
+Remaining work: dedicated desktop Animator support for BUFFER_FULL/REROUTED, comparative performance benchmarking, broader business-schema compatibility and the other reserved invocation outcomes. This is a live research acceptance test, not a production resilience or delivery guarantee.

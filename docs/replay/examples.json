@@ -181,7 +181,7 @@
       "versions": {
         "v001": "Independent customers"
       },
-      "guide": "../dual-barber/README.html"
+      "guide": "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/blob/main/docs/dual-barber/README.md#run-or-replay-the-permanent-example"
     },
     {
       "id": "philosophers_deadlock",
