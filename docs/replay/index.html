@@ -1030,9 +1030,15 @@ ui.files.addEventListener("change", async () => {
 
 (async function start() {
   try {
-    // ?model=<url>&run=<url> replays any model/analysis pair; otherwise the embedded run.
+    // ?model=<url>&run=<url> replays any model/analysis pair; ?example=<id> replays a catalogue example
+    // by its id in examples.json; otherwise the embedded run.
     const q = new URLSearchParams(location.search);
     const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} for ${url}`); return r; };
+    if (q.get("example") && !(q.get("model") && q.get("run"))) {
+      const ex = (await (await get("examples.json")).json()).examples.find(e => e.id === q.get("example"));
+      if (!ex) throw new Error(`no example named "${q.get("example")}" (see examples.html)`);
+      q.set("model", "../../" + ex.model); q.set("run", "../../" + ex.run);
+    }
     // The example this run belongs to, for the names of its processes (optional: any model and run still replay).
     const runPath = (q.get("run") || "btsn.common/AnalysisFolder/PetriNet/Analysis_Dining_Philosophers.txt").replace(/^(\.\.\/)+/, "");
     try {
