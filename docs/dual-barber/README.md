@@ -70,7 +70,7 @@ The overload run above sends one burst, which fills both barbers at the same mom
 
 All 73 are accounted for and the structural result is OK; each barber served 30, and each queue peaked at its capacity of 3. The recording is `btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber_Stream.txt`; replay it with **Load Analysis…** or in the browser replay. To run it, choose `Dual_Sleeping_Barber_Stream.csv` as the Event Triggering File in the editor, then Build and Run on hosts. Which barber each customer chooses is random, so a new run gives similar but not identical counts; the recorded run used `arrival.seed=42`.
 
-There is no central dispatcher. Each host admits or refuses on its own, and the model's BUFFER_FULL arcs decide where a refused customer goes, so losing one barber does not stop the other. A dispatcher that sees both queues before sending a customer would shed fewer customers than "choose at random, then try the other"; this design trades that for having no central component.
+There is no central dispatcher. RPSO is fully distributed, so no component sees every queue: each host decides admission from its own state, and the model's BUFFER_FULL arcs decide where a refused customer goes. That is the trade-off of any distributed system: no global view, but no central component to fail, and losing one barber does not stop the other.
 
 ## How the tests verify architecture
 
