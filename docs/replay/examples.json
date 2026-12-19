@@ -184,6 +184,18 @@
       "guide": "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/blob/main/docs/dual-barber/README.md#run-or-replay-the-permanent-example"
     },
     {
+      "id": "dual_sleeping_barber_stream",
+      "category": "petrinet",
+      "title": "Dual Sleeping Barber: steady stream",
+      "description": "The same two-barber model under a steady random stream close to capacity, with a busier spell in the middle. Of 73 customers, 51 were served by the barber they chose, 9 were refused there and served by the other barber after a BUFFER_FULL reroute, and 13 were refused by both and shed. No central dispatcher: each host admits or refuses, and the model's arcs decide where a refused customer goes.",
+      "model": "btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json",
+      "run": "btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber_Stream.txt",
+      "versions": {
+        "v001": "Independent customers"
+      },
+      "guide": "https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/blob/main/docs/dual-barber/README.md#steady-stream-run"
+    },
+    {
       "id": "philosophers_deadlock",
       "category": "petrinet",
       "title": "Dining philosophers, deadlocked",
