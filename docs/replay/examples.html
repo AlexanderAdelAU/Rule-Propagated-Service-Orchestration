@@ -136,7 +136,7 @@ async function fillCard(card, ex) {
       for (const ex of list) {
         const hasReference = ex.id === "philosophers";
         const parent = hasReference ? node("div", { class: "example-with-reference" }, grid) : grid;
-        const card = node("a", { class: "card", href: `index.html?model=${ROOT}${ex.model}&run=${ROOT}${ex.run}` }, parent);
+        const card = node("a", { class: "card", href: `index.html?example=${encodeURIComponent(ex.id)}` }, parent);
         const thumb = node("div", { class: "thumb" }, card);
         const svg = document.createElementNS(SVGNS, "svg");
         svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "The " + ex.title + " process");
