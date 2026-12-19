@@ -267,9 +267,15 @@ function buildTimeline(events, T) {
           if (d) add(seg(tok, ver, PH.TO_TERM, ev.t, ev.t + d, { from: tOut, to: term, term }));
           add(seg(tok, ver, PH.AT_TERM, ev.t + d, END, { term }));
         }
-      } else if (ev.type === "BUFFER_FULL" || ev.type === "REROUTED") {
-        // Refusals are counted under the T_in (refusalCountsAt) and stay visible; refused and rerouted
-        // customers are not drawn moving.
+      } else if (ev.type === "REROUTED") {
+        // A refused customer travels the model's BUFFER_FULL arc from the T_out to the other T_in, from the
+        // recorded reroute to its recorded arrival there (TokenAnimator REROUTING_TO_TIN).
+        const tOut = T.placeToTOut[ev.place], dest = ev.toPlace, tIn = T.placeToTIn[dest];
+        const next = after(i, e => e.place === dest && ["BUFFER_FULL", "BUFFERED", "ENTER", "FAILED"].includes(e.type));
+        if (tOut && tIn && next && next.t > ev.t && T.arcs.has(tOut + "->" + tIn))
+          add(seg(tok, ver, PH.TO_NEXT, ev.t, next.t, { place: dest, from: tOut, to: tIn, tIn, tOut, reroute: true }));
+      } else if (ev.type === "BUFFER_FULL") {
+        // Refusals are counted under the T_in (refusalCountsAt) and stay visible.
       } else if (ev.type === "FAILED") {
         // A discard after refusal is counted under the T_out (discardedCountsAt), not drawn.
         const before = evs.slice(0, i).reverse().find(e => e.place === ev.place);
@@ -297,7 +303,7 @@ function buildTimeline(events, T) {
   const index = new Map(times.map((t, i) => [t, i]));
   const startsByEnd = new Map();
   for (const s of segs) {
-    const passage = s.phase === PH.TO_PLACE || s.phase === PH.AT_PLACE || s.phase === PH.TO_TOUT || s.phase === PH.TO_TERM;
+    const passage = s.phase === PH.TO_PLACE || s.phase === PH.AT_PLACE || s.phase === PH.TO_TOUT || s.phase === PH.TO_TERM || s.reroute;
     if (!passage || s.e <= s.s) continue;
     const k = index.get(s.e);
     if (!startsByEnd.has(k)) startsByEnd.set(k, []);

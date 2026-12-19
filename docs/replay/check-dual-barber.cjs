@@ -13,9 +13,15 @@ const events = parseEvents(run,T), R = buildTimeline(events,T);
 const count = type => events.filter(e=>e.type===type).length;
 for (const [type,n] of Object.entries({GENERATED:22,BUFFERED:9,ENTER:9,TERMINATE:9,BUFFER_FULL:26,REROUTED:13,FAILED:13})) assert.equal(count(type),n,type);
 assert.equal(R.cutoff,0);
-// Refusals, reroutes and discards are counted, not drawn: a customer who was refused everywhere is never drawn.
+// Every reroute travels the model's BUFFER_FULL arc, long enough to see; refusals and discards are counted, not drawn.
+const reroutes=R.segs.filter(s=>s.reroute);
+assert.equal(reroutes.length,13,"reroutes drawn");
+for (const s of reroutes) {
+  assert.ok(T.arcs.has(s.from+"->"+s.to)&&T.isTOut(T.byId.get(s.from)),s.tok+" reroute off the arc");
+  assert.ok(s.e-s.s>=MIN_VISIBLE_STEP,s.tok+" reroute too short to see: "+(s.e-s.s)+" ms");
+}
 for (const e of events.filter(e=>e.type==="FAILED"))
-  assert.equal(R.segs.filter(s=>s.tok===e.token).length,0,e.token+" discarded customer drawn");
+  assert.ok(R.segs.filter(s=>s.tok===e.token).every(s=>s.reroute),e.token+" discarded customer drawn other than on its arc");
 // A customer served after a reroute is drawn only from its recorded arrival at the barber who took it.
 for (const e of events.filter(e=>e.type==="REROUTED")) {
   const served=events.find(x=>x.token===e.token&&x.type==="BUFFERED");

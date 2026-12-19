@@ -1909,9 +1909,25 @@ public class TokenAnimator {
                 }
                 processedIndices.add(i);
                 
-            } else if (current.isBufferFull() || current.isRerouted() || current.isFailed()) {
+            } else if (current.isRerouted()) {
+                // A refused customer travels the model's BUFFER_FULL arc from the T_out to the other T_in,
+                // from the recorded reroute to its recorded arrival there. Refusals and discards are counted.
+                String tOut = placeToTOut.get(current.placeId);
+                String dest = resolveToServiceName(current.toPlace), tIn = placeToTIn.get(dest);
+                if (tOut != null && tIn != null && tOutToNextTIns.getOrDefault(tOut, Collections.emptyList()).contains(tIn)) {
+                    for (int j = i + 1; j < tokenEvents.size(); j++) {
+                        MarkingEvent next = tokenEvents.get(j);
+                        if (!Objects.equals(dest, next.placeId)
+                                || !(next.isBufferFull() || next.isBuffered() || next.isEnter() || next.isFailed())) continue;
+                        if (next.timestamp > current.timestamp)
+                            segments.add(new AnimationSegment(tokenId, version, Phase.REROUTING_TO_TIN,
+                                current.timestamp, next.timestamp, dest, tIn, tOut, tOut, tIn, null, null));
+                        break;
+                    }
+                }
+            } else if (current.isBufferFull() || current.isFailed()) {
                 // Refusals and discards are counted under their transitions (refusalCountsAtRecordedTime,
-                // getDiscardedCountsAt) and stay visible; refused and rerouted customers are not drawn moving.
+                // getDiscardedCountsAt) and stay visible; they are not drawn as markers.
             } else if (current.isTerminate()) {
                 // Token terminated
                 String tOut = placeToTOut.get(current.placeId);
@@ -2949,7 +2965,8 @@ public class TokenAnimator {
             // The passage through a place (in, the service, out) and the step to a terminate node: the real steps
             // that take a few ms. Travel between places and waits are already drawn at a visible pace.
             boolean passage = s.phase == Phase.TRAVELING_TO_PLACE || s.phase == Phase.AT_PLACE
-                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE;
+                || s.phase == Phase.TRAVELING_TO_TOUT || s.phase == Phase.TRAVELING_TO_TERMINATE
+                || s.phase == Phase.REROUTING_TO_TIN;
             if (!passage || s.endTime <= s.startTime) continue;
             startsByEnd.computeIfAbsent(index.get(s.endTime), x -> new ArrayList<>()).add(index.get(s.startTime));
         }
