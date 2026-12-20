@@ -8,6 +8,16 @@ Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration ar
 
 RPSO is an orchestration infrastructure. You draw a process, and generic hosts carry it out across machines and organisations with no central engine. Inside RPSO the workflow moves as tokens: each token carries its data from host to host, and the hosts route it by the rules installed from your model. Rules are never carried in tokens: deploying a process installs its rules on each host before its first token is sent, and a token carries business data, its version and execution metadata, never rules. A Place reaches a service through an adapter, which turns the arriving token into the call and the service's answer back into a result and a route. So any service, new or existing, is called as it is, where it already runs: a REST endpoint or a method of a Java class.
 
+<a id="how-rpso-compares"></a>**How RPSO compares**
+
+| | Central orchestration | Event-driven choreography | RPSO |
+|---|---|---|---|
+| **Where the control logic lives** | In the engine, which directs each step | Spread through the services, each reacting to events | In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. **Tokens carry data, a version label and execution metadata, never rules.** |
+| **Network path** | Service ↔ engine ↔ service | Service → event broker → service | Host → host directly, with no engine or broker in the path |
+| **Where you see the workflow** | The engine's state | Pieced together from events | The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model. |
+| **What services know** | They are called by the engine | The events they publish and consume | Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call. |
+| **New versions** | Handled by the engine | Handled service by service | Several versions' rules sit side by side on each host, and a token's version selects which apply. A new version's rules are installed and confirmed by every host before its first token is sent, so tokens already running finish on their own version. |
+
 The smallest proof is a process with one step. Say an online store relies on a remote Payment Service. Bind its existing REST endpoint to a **Place** in a Petri-net-based model and connect the transitions that govern it. RPSO then orchestrates every payment through that Place: it makes the call, routes on the service's own answer and records what happened, without changing any of your existing code. That one step is already enough to see what happens when order volumes rise, calls become slow or the service fails.
 
 Nothing changes as the process grows. Add Places for inventory and order handling and the same hosts run the whole checkout; put those Places on other machines, or in other organisations, and they run it as a distributed process ([From one service to distributed workflows](#from-one-service-to-distributed-workflows)).
@@ -134,15 +144,7 @@ RPSO is a research and design platform. It does not replace production workflow 
 
 They work together: the same service can sit behind a mesh, take raw load from k6, and be tested in the context of its process with RPSO.
 
-**Orchestration, choreography and RPSO**
-
-| | Central orchestration | Event-driven choreography | RPSO |
-|---|---|---|---|
-| **Where the control logic lives** | In the engine, which directs each step | Spread through the services, each reacting to events | In the Petri-net model. Deploying it installs each Node's rules on that Node's host once, before any token is sent. **Tokens carry data, a version label and execution metadata, never rules.** |
-| **Network path** | Service ↔ engine ↔ service | Service → event broker → service | Host → host directly, with no engine or broker in the path |
-| **Where you see the workflow** | The engine's state | Pieced together from events | The model is the definition. Every host records what it did, and Monitor collects the records afterwards for analysis and replay on the model. |
-| **What services know** | They are called by the engine | The events they publish and consume | Nothing new: services stay unchanged and never see rules. The host applies the rules, and an adapter makes the call. |
-| **New versions** | Handled by the engine | Handled service by service | Several versions' rules sit side by side on each host, and a token's version selects which apply. A new version's rules are installed and confirmed by every host before its first token is sent, so tokens already running finish on their own version. |
+For how RPSO compares with central orchestration and event-driven choreography, see [How RPSO compares](#how-rpso-compares) at the top.
 
 RPSO already works with current practice:
 
