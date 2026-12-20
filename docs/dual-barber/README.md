@@ -1,6 +1,6 @@
 # Dual Barber — live acceptance
 
-**Status: passed and merged into main on 18 December 2026.** [PR #253](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/pull/253) includes the validated work from PR #251. Tested commit `044a1afae92b851fd1a2d287bb0c7a32726d9bf0`; merge `d659f064`. These changes postdate Windows release v0.1.4.
+**Status: passed and merged into main on 18 December 2026.** [PR #253](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/pull/253) includes the validated work from PR #251. Tested commit `044a1afae92b851fd1a2d287bb0c7a32726d9bf0`; merge `d659f064`. Included from Windows release v0.1.5.
 
 ## Run or replay the permanent example
 
@@ -8,7 +8,7 @@
 
 The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Refusals and discards are counted, not animated: each T_in shows a running "N refused" count and each T_out a running "N discarded" count, and both stay visible. A refused or rerouted customer is not drawn moving; a customer the other barber takes appears in that barber's queue when its arrival is recorded. The published run finishes with 9 completions, 26 refusals (13 at each barber) and 13 discards (7 at Barber 1, 6 at Barber 2); temporary refusals and fork/join consumption are not discards. Rewinding recomputes the counts from the recording.
 
-To run locally, use current source (not v0.1.4). Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. Select the Event Generator: Token Data File Name is (none), Event Triggering File Name is Dual_Sleeping_Barber_Overload.csv (already selected), and Random arrivals is enabled. Build reuses that authored file without overwriting it; the regular Rate and token count do not apply. The generated launcher and recorded overload schedule are included:
+To run locally, use Windows release v0.1.5 or current source. Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. Select the Event Generator: Token Data File Name is (none), Event Triggering File Name is Dual_Sleeping_Barber_Overload.csv (already selected), and Random arrivals is enabled. Build reuses that authored file without overwriting it; the regular Rate and token count do not apply. The generated launcher and recorded overload schedule are included:
 
 - [Build and Run launcher](../../btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml)
 - [Deployment profile](../../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json)
