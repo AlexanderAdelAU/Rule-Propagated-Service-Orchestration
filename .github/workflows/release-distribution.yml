@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive=release/dist/RPSO-v0.1.4-Windows.zip
+          archive=release/dist/RPSO-v0.1.5-Windows.zip
           test -s "$archive"
           unzip -tq "$archive"
           for required in \
@@ -60,10 +60,14 @@ jobs:
               tools/ant/NOTICE.txt \
               btsn.common/InfrastructureDefinitionFolder/SingleHost.json \
               btsn.services/target/service-deployment.zip \
-              btsn.petrinet.ProjectLoader/Remote_Payment_Test_BuildAndRun.xml; do
-            unzip -Z1 "$archive" | grep -Fx "RPSO-v0.1.4/$required"
+              btsn.petrinet.ProjectLoader/Remote_Payment_Test_BuildAndRun.xml \
+              btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml \
+              btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json \
+              btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv \
+              btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Stream.csv; do
+            unzip -Z1 "$archive" | grep -Fx "RPSO-v0.1.5/$required"
           done
-          if unzip -p "$archive" 'RPSO-v0.1.4/btsn.common/InfrastructureDefinitionFolder/SingleHost.json' | grep '192.168.1.82'; then
+          if unzip -p "$archive" 'RPSO-v0.1.5/btsn.common/InfrastructureDefinitionFolder/SingleHost.json' | grep '192.168.1.82'; then
             echo 'Release still contains the developer LAN address in SingleHost' >&2
             exit 1
           fi
@@ -75,7 +79,7 @@ jobs:
       - name: Upload package for manual testing
         uses: actions/upload-artifact@v7
         with:
-          name: rpso-v0.1.4-windows-candidate
-          path: release/dist/RPSO-v0.1.4-Windows.zip
+          name: rpso-v0.1.5-windows-candidate
+          path: release/dist/RPSO-v0.1.5-Windows.zip
           if-no-files-found: error
           retention-days: 14

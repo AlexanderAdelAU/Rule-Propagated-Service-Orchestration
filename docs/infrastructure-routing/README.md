@@ -2,7 +2,7 @@
 
 Issue [#250](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/issues/250). **The solution became simpler as we adhered more closely to the architecture.**
 
-Status: buffer-full admission recovery, canonical input binding and random independent arrivals are implemented on main through [PR #253](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/pull/253) (merge `d659f064`, 18 December 2026). The earlier PR #251 is included in that history. The Windows v0.1.4 release predates these changes.
+Status: buffer-full admission recovery, canonical input binding and random independent arrivals are implemented on main through [PR #253](https://github.com/AlexanderAdelAU/Rule-Propagated-Service-Orchestration/pull/253) (merge `d659f064`, 18 December 2026). The earlier PR #251 is included in that history. They are included from Windows release v0.1.5.
 
 ## Architectural invariant
 
