@@ -1,0 +1,114 @@
+{
+  "definitionType": "ServiceDeployment",
+  "catalog": "BusinessServiceDefinitions/petrinet/PetriNetModels.json",
+  "capabilities": [
+    {
+      "node": "P1",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "seed",
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker1",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P2",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "work",
+      "arguments": [
+        {
+          "name": "seed",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker2",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P3",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "work",
+      "arguments": [
+        {
+          "name": "seed",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker3",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P4",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "left",
+      "arguments": [
+        {
+          "name": "work",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker4",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P5",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "right",
+      "arguments": [
+        {
+          "name": "work",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker5",
+      "invocationAdapter": "boolean-token"
+    },
+    {
+      "node": "P6",
+      "service": "AlwaysTrueService",
+      "operation": "processToken",
+      "returnAttribute": "token",
+      "arguments": [
+        {
+          "name": "left",
+          "type": "String",
+          "value": "String",
+          "required": false
+        },
+        {
+          "name": "right",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "portSlot": 0,
+      "instance": "Checker6",
+      "invocationAdapter": "boolean-token"
+    }
+  ]
+}
