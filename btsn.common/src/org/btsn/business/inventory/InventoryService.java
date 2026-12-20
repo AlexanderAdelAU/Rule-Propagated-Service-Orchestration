@@ -48,11 +48,11 @@ public class InventoryService extends BaseBusinessService {
         return businessResult("inventoryResults", result);
     }
 
-    /** ORDER-6 for the sixth token of a version (token ids are base + n x 10000). */
+    /** ORDER-6 for the sixth workflow of a version (VersionConstants.workflowIndex). */
     static String orderId(String sequenceId) {
         try {
             long id = Long.parseLong(sequenceId.trim());
-            return "ORDER-" + ((id % 1_000_000L) / 10_000L + 1);
+            return "ORDER-" + (org.btsn.constants.VersionConstants.workflowIndex(id) + 1);
         } catch (NumberFormatException e) {
             return "ORDER-" + (sequenceId.isEmpty() ? "?" : sequenceId);
         }

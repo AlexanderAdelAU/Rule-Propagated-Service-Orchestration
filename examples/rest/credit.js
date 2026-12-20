@@ -9,10 +9,11 @@
 
 const LIMIT = 5000;
 
-// 1 for the first token of a version, 2 for the second, ... (token ids are base + n x 10000).
+// 1 for the first workflow of a version, 2 for the second, ... (a version's workflows are 100 apart:
+// v001's are 1000000, 1000100, 1000200, ...; a workflow's fork children use the last two digits).
 function applicationNumber(sequenceId) {
   const id = Number(sequenceId);
-  return Number.isFinite(id) ? Math.floor((id % 1000000) / 10000) + 1 : 1;
+  return Number.isFinite(id) ? Math.floor((id % 1000000) / 100) + 1 : 1;
 }
 
 // Finds a field anywhere in the input, as the Java service's numberValue does.

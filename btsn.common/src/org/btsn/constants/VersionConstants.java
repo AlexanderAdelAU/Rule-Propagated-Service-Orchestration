@@ -3,13 +3,12 @@ package org.btsn.constants;
 /**
  * Centralized version management for workflow sequence ranges
  * 
- * Token ID Encoding for Fork/Join:
- *   childTokenId = parentTokenId + branchNumber
- *   Example: 1010000 with 2-way fork -> 1010001, 1010002
- * 
- * With TOKEN_INCREMENT = 10000, each workflow has room for:
- *   - Up to 9999 child tokens per parent (branch numbers 1-9999)
- *   - Clean separation between workflows
+ * Token numbers: version block, then workflow, then child.
+ *   Each version has a block of 1,000,000 (v001 starts at 1,000,000).
+ *   Workflows are TOKEN_INCREMENT (100) apart, so a version holds 10,000 workflows:
+ *   v001's first workflow is 1000000, its fourth 1000300.
+ *   A workflow's fork children use the last two digits (01-99), allocated by the
+ *   runtime (TransitionHandler.forkNumbers): 1000300 forks to 1000301, 1000302.
  * 
  * SPECIAL VERSIONS:
  *   v999 - Admin/Collection workflows (instrumentation disabled)
@@ -43,10 +42,23 @@ public class VersionConstants {
     // Default block size for future versions
     public static final int VERSION_BLOCK_SIZE = 1000000;
     
-    // Token increment between workflows
-    // Child tokens use: parent + branchNumber (1, 2, 3, etc.)
-    // 10000 gives room for up to 9999 branches per parent
-    public static final int TOKEN_INCREMENT = 10000;
+    // Token increment between workflows. A workflow's children use its last two digits (01-99).
+    public static final int TOKEN_INCREMENT = 100;
+
+    /** Workflows one version can number in a run (1,000,000 / 100). */
+    public static final int WORKFLOWS_PER_VERSION = VERSION_BLOCK_SIZE / TOKEN_INCREMENT;
+
+    /** 0 for a version's first workflow, 1 for its second, ... (children count as their workflow). */
+    public static int workflowIndex(long sequenceId) {
+        return (int) ((sequenceId % VERSION_BLOCK_SIZE) / TOKEN_INCREMENT);
+    }
+
+    /** A generator's numbers stay in the version they started in, rather than spill into the next. */
+    public static void requireSameVersion(int firstToken, int token) {
+        if (token / VERSION_BLOCK_SIZE != firstToken / VERSION_BLOCK_SIZE)
+            throw new IllegalStateException("A version numbers at most " + WORKFLOWS_PER_VERSION
+                + " workflows in one run; token " + token + " would use the next version's numbers");
+    }
     
     /**
      * Check if a sequence ID belongs to an admin/collection version

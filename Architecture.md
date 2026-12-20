@@ -344,7 +344,7 @@ A token is an XML message. The business data travels as JSON inside it:
 ```xml
 <payload>
   <header>
-    <sequenceId>1030001</sequenceId>          <!-- token number: version, workflow and fork child -->
+    <sequenceId>1000301</sequenceId>          <!-- token number: version, workflow and fork child -->
     <ruleBaseVersion>v001</ruleBaseVersion>   <!-- whose rules handle it -->
   </header>
   <service>
@@ -361,9 +361,9 @@ A token is an XML message. The business data travels as JSON inside it:
 ```
 
 A token's number tells the host its version and its workflow. Version v001 numbers
-from 1,000,000 and v002 from 2,000,000. Each workflow takes a block of 10,000, so
-1030000 is the fourth workflow of v001, and 1030001 and 1030002 are the children of its
-fork. A join waits for the children of one workflow in one version.
+from 1,000,000 and v002 from 2,000,000. Workflows are numbered 100 apart, so a version holds
+10,000 workflows in a run: 1000300 is the fourth workflow of v001, and 1000301 and 1000302 are the
+children of its fork. A join waits for the children of one workflow in one version.
 
 The header also carries execution metadata such as token ownership and optional
 `routingMemory`. The latter records unsuccessful logical Place/operation attempts in the

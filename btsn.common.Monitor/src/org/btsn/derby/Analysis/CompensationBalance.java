@@ -46,7 +46,7 @@ public final class CompensationBalance {
     }
 
     /** The root of a token's workflow: 1030001 belongs to workflow 1030000. */
-    static int workflowOf(int tokenId) { return tokenId - tokenId % 10_000; }
+    static int workflowOf(int tokenId) { return tokenId - tokenId % org.btsn.constants.VersionConstants.TOKEN_INCREMENT; }
 
     /** The workflow of the first process that a compensation workflow compensates: the same number in the first version. */
     static int audited(int compensationWorkflow, int compensationBase, int auditedBase) {

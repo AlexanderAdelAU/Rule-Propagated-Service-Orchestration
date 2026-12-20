@@ -36,10 +36,10 @@ public class ClaimsTriageService extends BaseBusinessService {
         return businessResult("token", result);
     }
 
-    /** 1 for the first token of a version, 2 for the second, ... (token ids are base + n x 10000). */
+    /** 1 for the first workflow of a version, 2 for the second, ... (VersionConstants.workflowIndex). */
     static int claimNumber(String sequenceId) {
         try {
-            return (int)((Long.parseLong(sequenceId.trim()) % 1_000_000L) / 10_000L) + 1;
+            return org.btsn.constants.VersionConstants.workflowIndex(Long.parseLong(sequenceId.trim())) + 1;
         } catch (NumberFormatException e) {
             return 1;
         }

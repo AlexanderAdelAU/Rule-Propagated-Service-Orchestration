@@ -27,7 +27,7 @@ final class TokenFormatData {
     static JSONObject build(String formatName, int sequenceId, String pairs) {
         JSONObject data = new JSONObject();
         JSONObject format = formatName == null || formatName.isEmpty() ? null : load(formatName);
-        int n = (sequenceId % 1_000_000) / 10_000 + 1;
+        int n = org.btsn.constants.VersionConstants.workflowIndex(sequenceId) + 1;
         if (format != null) {
             JSONObject structure = (JSONObject) format.get("tokenStructure");
             Object defaults = structure == null ? null : structure.get("data");
