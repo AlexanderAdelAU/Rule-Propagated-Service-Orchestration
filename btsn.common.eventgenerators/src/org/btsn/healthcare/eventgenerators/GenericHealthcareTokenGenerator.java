@@ -804,7 +804,7 @@ public class GenericHealthcareTokenGenerator {
 			String variant = dataVariant;
 			org.json.simple.JSONArray caseMix = (org.json.simple.JSONArray) loadedTokenFormat.get("caseMix");
 			if ((variant == null || variant.isEmpty()) && caseMix != null && !caseMix.isEmpty()) {
-				int n = (seqID % 1_000_000) / 10_000 + 1;
+				int n = VersionConstants.workflowIndex(seqID) + 1;
 				variant = String.valueOf(caseMix.get((n - 1) % caseMix.size()));
 			}
 			if (variant != null && !variant.isEmpty()) {
@@ -962,11 +962,15 @@ public class GenericHealthcareTokenGenerator {
 	 * Send the n-th token: one of a join set (token_branchN, sharing the workflow's ID as joinID) when the
 	 * target is a join, otherwise the next workflow's token.
 	 */
+	private static int firstWorkflowToken = -1;
+
 	private static void sendNextToken(int n, int sidInc) throws IOException {
 		if (n < joinArgs.size()) {
 			int tokenId = joinArgs.get(n);
 			sendToken(createHealthcareToken(tokenId), tokenId, "token_branch" + (n + 1), sequenceID);
 		} else {
+			if (firstWorkflowToken < 0) firstWorkflowToken = sequenceID;
+			VersionConstants.requireSameVersion(firstWorkflowToken, sequenceID);
 			sendToken(createHealthcareToken(sequenceID), sequenceID, attributeName, -1);
 			sequenceID += sidInc;
 		}

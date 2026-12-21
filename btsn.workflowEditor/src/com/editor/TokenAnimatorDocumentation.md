@@ -46,7 +46,7 @@ EventGenerator ? T_in ? Place ? T_out ? T_in ? Place ? ... ? Terminate
 
 ### Token ID Convention
 
-- **Parent tokens**: `1000000`, `1010000`, `1020000` (divisible by 10000)
+- **Parent tokens**: `1000000`, `1000100`, `1000200` (divisible by 100)
 - **Child tokens**: `1030001`, `1030002` (parent ID + child suffix)
 
 ---

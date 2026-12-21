@@ -30,7 +30,7 @@ import static com.editor.animator.AnimationConstants.*;
  * and interpolate based on segment type.
  * 
  * TOKEN ID CONVENTION:
- * - Parent tokens: 1000000, 1010000, 1020000, ... (divisible by 100)
+ * - Parent tokens: 1000000, 1000100, 1000200, ... (divisible by 100)
  * - Child tokens: 1030001, 1030002 (parent 1030000 + suffix 01, 02)
  * 
  * EVENT TYPES:

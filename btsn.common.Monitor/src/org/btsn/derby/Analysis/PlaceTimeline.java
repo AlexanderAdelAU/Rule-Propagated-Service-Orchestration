@@ -24,7 +24,7 @@ public class PlaceTimeline {
         Map<Long, Long> lastLeave = new HashMap<>();          // workflow key -> time it last left a place
         Map<String, long[]> visits = new LinkedHashMap<>();    // key|place -> {arrive, enter, leave}
         for (String[] e : rows) {
-            long tok = Long.parseLong(e[0]), wf = tok - tok % 10000, ts = Long.parseLong(e[2]);
+            long tok = Long.parseLong(e[0]), wf = tok - tok % org.btsn.constants.VersionConstants.TOKEN_INCREMENT, ts = Long.parseLong(e[2]);
             String key = wf + "|" + e[3];
             switch (e[1]) {
                 case "GENERATED": lastLeave.put(wf, ts); break;

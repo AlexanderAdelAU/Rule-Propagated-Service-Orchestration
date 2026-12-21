@@ -144,8 +144,8 @@ import org.json.simple.JSONObject;
  * 
  * When -forkmode is enabled:
  *   1. For each "token" requested, generates N child tokens (where N = forkcount)
- *   2. Child token IDs use the encoding: parentId + (joinCount * 100) + branchNumber
- *   3. Example: Base 1000000 with 2 forks -> children 1000201, 1000202
+ *   2. Child token IDs use the encoding: parentId + branchNumber (at most 99 branches)
+ *   3. Example: Base 1000000 with 2 forks -> children 1000001, 1000002
  *   4. Each child token is sent to the target place
  *   5. This simulates the output of a Fork/GatewayNode for workflows with JoinNode entry points
  * 
@@ -624,6 +624,10 @@ public class GenericPetriNetTokenGenerator {
 		}
 		
 		// Validate fork mode
+		if (forkMode && forkCount > 99) {
+			System.err.println("ERROR: Fork mode allows at most 99 children per workflow (-forkcount 2..99)");
+			System.exit(1);
+		}
 		if (forkMode && forkCount < 2) {
 			System.err.println("ERROR: Fork mode requires -forkcount >= 2");
 			System.err.println("Example: -forkcount 2 for a 2-way fork");
@@ -741,11 +745,11 @@ public class GenericPetriNetTokenGenerator {
 	 * For each base token, generates N child tokens and sends ALL to the same target place.
 	 * The JoinNode at that place will synchronize the children.
 	 * 
-	 * Token ID encoding: parentId + (forkCount * 100) + branchNumber
+	 * Token ID encoding: parentId + branchNumber, as the runtime numbers fork children
 	 * 
 	 * Example with base 1000000 and forkCount=2:
-	 *   - Child 1000201 -> P1_Place (branch 1)
-	 *   - Child 1000202 -> P1_Place (branch 2)
+	 *   - Child 1000001 -> P1_Place (branch 1)
+	 *   - Child 1000002 -> P1_Place (branch 2)
 	 *   - JoinNode at P1 receives both, synchronizes, workflow proceeds
 	 */
 	private static void generateForkTokens() throws Exception {
@@ -761,13 +765,14 @@ public class GenericPetriNetTokenGenerator {
 		
 		for (int tokenNum = 0; tokenNum < numberOfTokens; tokenNum++) {
 			int parentTokenId = baseSequenceID + (tokenNum * sidInc);
+			VersionConstants.requireSameVersion(baseSequenceID, parentTokenId);
 			
 			System.out.printf("\nBase token %d (parent ID: %d):\n", tokenNum + 1, parentTokenId);
 			
 			// Generate all child tokens and send to the SAME place
 			for (int branch = 1; branch <= forkCount; branch++) {
-				// Child token ID encoding: parentId + (forkCount * 100) + branchNumber
-				int childTokenId = parentTokenId + (forkCount * 100) + branch;
+				// Child token ID encoding: parentId + branchNumber (the workflow's last two digits)
+				int childTokenId = parentTokenId + branch;
 				
 				System.out.printf("  -> Child %d (ID: %d) to %s\n", branch, childTokenId, targetPlaceName);
 				
@@ -883,6 +888,7 @@ public class GenericPetriNetTokenGenerator {
 			
 			int numTokens = 0;
 			int sidInc = VersionConstants.TOKEN_INCREMENT;
+			int firstWorkflowToken = sequenceID;
 			int totalTokensProcessed = 0;
 			
 			// MAIN TOKEN SEQUENCE - REAL-TIME FIRING
@@ -937,6 +943,7 @@ public class GenericPetriNetTokenGenerator {
 						} else {
 							// EDGE_NODE mode: Use sequential token IDs
 							tokenIdToUse = sequenceID;
+							VersionConstants.requireSameVersion(firstWorkflowToken, tokenIdToUse);
 							sequenceID += sidInc;
 						}
 						
