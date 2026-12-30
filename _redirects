@@ -1,0 +1,3 @@
+# Cloudflare Pages only: consolidate public URLs on the canonical GitHub Pages site.
+/ https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/ 301
+/* https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/:splat 301
