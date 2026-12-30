@@ -60,7 +60,7 @@
 <text x="550" y="325" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#e9edf3">Place</text>
 <path d="M 474 319 L 520 319" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
 <path d="M 580 319 L 624 319" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
-<text x="550" y="368" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">one Node per host · no central engine</text>
+<text x="550" y="368" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">any Node on any host · no central engine</text>
 <text x="550" y="390" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">tokens travel directly from host to host</text>
 <rect x="365.08" y="416" width="175.76" height="32" rx="16" fill="#1d2633" stroke="#3a4558" stroke-width="1"/>
 <text x="452.96" y="438" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" text-anchor="middle" fill="#e9edf3">BPMN-style control</text>

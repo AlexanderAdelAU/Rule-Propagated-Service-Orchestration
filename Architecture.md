@@ -55,6 +55,7 @@ flowchart TB
 | | **Orchestration host** | A running instance of the same generic program, identified by its host target. It executes installed rules, handles tokens and invokes Place Services; it contains no process-specific business logic of its own |
 | | **Orchestration thread** | A `ServiceThread` within the host that performs T_in → P → T_out for one operation, using the rules installed on that host |
 | | **Place Service** | The actual business implementation, called as a Java class in-process or through a REST endpoint in any language, potentially on another machine |
+| | **Service Host** | Where a REST Place Service runs: any machine or cloud platform. It needs no RPSO software; a Java Place Service instead runs inside the orchestration host |
 
 Read the diagram from top to bottom: **the logical Node** defines what must happen;
 **Deploy** assigns its service operation to a host target; **Build and Run**

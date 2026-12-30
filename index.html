@@ -83,6 +83,19 @@
     <a href="https://doi.org/10.5281/zenodo.24463351">Cite (DOI 10.5281/zenodo.24463351)</a>
   </nav>
 
+  <h2>Hosts and Nodes</h2>
+  <p>Every RPSO host runs the same generic software, with no process-specific code. Deploying a process gives each of its Nodes its behaviour on the host chosen to run it. During a run, each host applies its own rules to the tokens it receives, calls the bound service and sends the results straight to the next host.</p>
+  <dl>
+    <dt>Node</dt>
+    <dd>A logical step of the process: T_in &rarr; Place &rarr; T_out. Its behaviour comes from the model and is installed on a host as rules and bindings. It is not a program.</dd>
+    <dt>RPSO host (<i>host</i> for short)</dt>
+    <dd>The generic orchestration runtime, running on a physical or virtual machine independently of any particular process. Each host receives only its own Nodes' rules, never the whole process.</dd>
+    <dt>Place Service</dt>
+    <dd>The existing business service a Place calls: a REST endpoint or a Java method. It stays unchanged and needs no knowledge of RPSO or the process. A Java method runs inside the RPSO host. A REST service runs on its own <b>Service Host</b>, anywhere, which needs no RPSO software at all.</dd>
+    <dt>Machine</dt>
+    <dd>Any computer. One machine can run several RPSO hosts (the tutorials run six on one), and one host can run Nodes from several processes and versions.</dd>
+  </dl>
+
   <h2>How RPSO compares</h2>
   <table class="compare">
     <thead><tr><th></th><th>Central orchestration<br><span class="eg">Temporal, Camunda, AWS Step Functions</span></th><th>Event-driven choreography<br><span class="eg">services over Kafka or EventBridge</span></th><th>RPSO</th></tr></thead>
@@ -98,7 +111,7 @@
   <figure>
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="images/rpso-at-a-glance-dark.svg">
-      <img src="images/rpso-at-a-glance.svg" width="1100" height="1060" alt="RPSO at a glance. Petri-net process models, executed across distributed hosts with no central engine. Process design: editor, deploy, build. Runtime orchestration: the Node (T_in, Place, T_out) executed by an RPSO host, one per host, tokens travelling directly from host to host. Analysis and insights: records from every host, timings, replay. Below: service integration at the places, the data, and deployment.">
+      <img src="images/rpso-at-a-glance.svg" width="1100" height="1060" alt="RPSO at a glance. Petri-net process models, executed across distributed hosts with no central engine. Process design: editor, deploy, build. Runtime orchestration: the Node (T_in, Place, T_out), executed by whichever RPSO host it is deployed to; any Node can run on any host, and tokens travel directly from host to host. Analysis and insights: records from every host, timings, replay. Below: service integration at the places, the data, and deployment.">
     </picture>
   </figure>
 
