@@ -332,10 +332,33 @@ a bypass as a service call.
 This invariant is enforced on `main` and covered by the live dual-barber and host runtime
 regressions. The currently active infrastructure-generated outcome is `BUFFER_FULL`.
 `SERVICE_UNAVAILABLE`, `SERVICE_TIMEOUT` and `INVOCATION_FAILED` are reserved names with
-classification support, not active recovery routes. General host recovery, automatic retries,
-refusal/reroute animation and performance benchmarking remain outstanding.
+classification support, not active recovery routes. General host recovery, automatic retries
+and performance benchmarking remain outstanding.
 See [infrastructure routing](docs/infrastructure-routing/README.md) and
 [dual-barber acceptance](docs/dual-barber/README.md).
+
+### Long-lived workflows: lifetime and compensation
+
+RPSO treats a long-running workflow as a saga. Each Place commits its own work when it is
+called. No lock or transaction spans hosts, and no coordinator decides a global commit.
+
+- **The lifetime bounds it.** Every token carries `notAfter`, set from `token.expire`. A token
+  whose lifetime has passed is dropped wherever it is waiting (in a T_in queue, at a join, or
+  while being refused) and reported as failed: `expired: its lifetime (token.expire) ran out`.
+  Expiry triggers no route and no compensation. It is the infrastructure's safety net, not a
+  business outcome.
+- **The model undoes work.** When a workflow must give up after its steps have had effects, the
+  model says so: a gateway returns a value such as "abandoned", and that route ends at a signal
+  transition that launches a compensation workflow. In the example above, Loan Abandoned launches
+  Loan Compensation (v002) at P2's `withdrawEnquiry`. The run analysis checks the compensation
+  balance: every effect opened is settled or undone exactly once.
+- **Giving up is a business decision.** A model whose steps have side effects should give up
+  through its own route, for example when a Place finds a step unavailable or overdue, before
+  the token's lifetime runs out. Expiry then remains the exception.
+
+If a workflow does expire, the steps it has already completed are not undone automatically.
+Where the model pairs an effect with its undo, the compensation balance reports them as
+"Left behind", so the gap is visible but not repaired.
 
 ## A token on the wire
 
