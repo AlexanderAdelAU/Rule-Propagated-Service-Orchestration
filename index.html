@@ -117,18 +117,18 @@
 
   <h2>What it does</h2>
   <ul class="points">
-    <li><b>Binds services you already have</b>A Java class or any REST endpoint becomes a Place in a Petri-net-based model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
+    <li><b>Binds services you already have</b>A Java method or any REST endpoint is bound to a Place in the model. The Place reaches it through an adapter, which turns the arriving token into the call and the answer back into a result and a route. An existing API is called as it is, through a call mapping the editor can fill in from the API's published definition.</li>
     <li><b>Runs with no central engine</b>Each host follows rules installed from the model, and tokens travel directly from host to host. Rules are never carried in tokens: deploying a process installs them on each host before its first token is sent, and a token carries data, its version and execution metadata, never rules.</li>
     <li><b>BPMN-style control</b>Gateways route on return values; forks, joins, merges, and signals that start a compensation process.</li>
     <li><b>Model-defined redundancy</b>A full buffer can return <code>BUFFER_FULL</code> through the ordinary T_out rules. An explicitly guarded alternate receives the original token without a central coordinator or any change to the business service.</li>
     <li><b>Several versions at once</b>Versions share the same hosts, each measured separately; where they share a service, the lower version is served first.</li>
     <li><b>Changes on the fly</b>A new version can be published to running hosts. Tokens already moving finish under the version they started with.</li>
-    <li><b>Across organisations</b>Steps can run on different machines, or in different organisations that each run their own hosts.</li>
+    <li><b>Across organisations</b>Steps can run on different machines, or in different organisations that each run their own RPSO hosts.</li>
     <li><b>Measured and replayed</b>Every run's records are gathered and analysed for queue waits, service times and failures, then replayed on the model.</li>
   </ul>
 
   <h2>The smallest proof: a process with one step</h2>
-  <p>An online store relies on a remote Payment Service. Its existing REST endpoint is bound to a Place, and RPSO orchestrates every payment through it: it makes the call, routes on the service's own answer and records what happened, without changing any existing code. In this recorded run, a mock payment service on Vercel receives steady payments, then a burst of twelve.</p>
+  <p>An online store relies on a remote Payment Service. Its existing REST endpoint is bound to a Place. For every payment, the RPSO host running that Node makes the call, routes on the service's own answer and records what happened, without changing any existing code. In this recorded run, a mock payment service on Vercel, a Service Host with no RPSO software, receives steady payments, then a burst of twelve.</p>
   <figure>
     <img src="images/remote-payment-test.gif" alt="A recorded run replayed on the model: tokens leave the PAYMENTS event generator, queue during the burst, pass through the Payment place and end at Paid or Declined." loading="lazy">
     <figcaption class="stats">30 payments: 24 paid, 3 declined, 3 failed with the reason recorded. The burst queued for up to 10.8 s.</figcaption>
@@ -149,7 +149,7 @@
     <dt>Do tokens carry the rules?</dt>
     <dd>No. Tokens carry data, a version label and execution metadata, never rules. Deploying a process installs each Node's rules on its host once, before the first token is sent; each host keeps several versions side by side, and a token's version selects which rules apply. Services never see rules: the host applies them.</dd>
     <dt>Where is the engine?</dt>
-    <dd>There isn't one. Deploying a process installs its rules on each host that runs one of its Nodes; each host decides locally and sends tokens straight to the next host.</dd>
+    <dd>There is no central engine, but the orchestration is still there: it is distributed. Deploying a process installs each Node's rules on the host that runs it; each host decides locally and sends tokens straight to the next host.</dd>
     <dt>How does this relate to BPMN?</dt>
     <dd>RPSO borrows BPMN's control ideas (gateways, parallel forks and joins, merges, end events, signals) and expresses them as control roles on Petri-net transitions, which gives each an exact meaning a recorded run can be checked against.</dd>
     <dt>Is it ready for production?</dt>
