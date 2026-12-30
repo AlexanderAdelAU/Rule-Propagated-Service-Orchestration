@@ -360,6 +360,14 @@ If a workflow does expire, the steps it has already completed are not undone aut
 Where the model pairs an effect with its undo, the compensation balance reports them as
 "Left behind", so the gap is visible but not repaired.
 
+A lifetime can be as long as the process needs: `notAfter` is an absolute time, and nothing in
+the queueing or capacity rules limits it. For workflows that last days or weeks, the tokens
+waiting at a host must survive a restart of that host. Today the T_in queue and the inputs
+held at a join are kept in memory, so a restart loses them. The planned remedy is local to
+each host: record a token in the host's own store when it is admitted, remove it when it is
+handed to the Place or joined, and reload what remains on start-up. No central store is
+involved, and neither the model nor the token format changes.
+
 ## A token on the wire
 
 A token is an XML message. The business data travels as JSON inside it:
