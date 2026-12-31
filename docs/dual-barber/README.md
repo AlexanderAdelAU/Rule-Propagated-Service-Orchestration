@@ -6,15 +6,38 @@
 
 **[Watch the recorded Dual Sleeping Barber run](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)** · [Process model](../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json) · [Deployment](../../btsn.common/ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json) · [Recorded analysis](../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)
 
-The editor-generated random-arrival model from the successful test is now a permanent example named `Dual_Sleeping_Barber` (only the file/deployment reference was renamed, to keep the acceptance test independently generated). The browser and desktop Animator use the original Monitor marking events, not a simulation. Refusals and discards are counted, not animated: each T_in shows a running "N refused" count and each T_out a running "N discarded" count, and both stay visible. A refused or rerouted customer is not drawn moving; a customer the other barber takes appears in that barber's queue when its arrival is recorded. The published run finishes with 9 completions, 26 refusals (13 at each barber) and 13 discards (7 at Barber 1, 6 at Barber 2); temporary refusals and fork/join consumption are not discards. Rewinding recomputes the counts from the recording.
+The replay is the real run, replayed from the Monitor's records, not a simulation. A customer refused at a full queue travels the BUFFER_FULL arc to the other barber, and each T_in and T_out keeps a running count of refusals and of customers who left. The published run finishes with 9 haircuts. The other 13 customers found both queues full and left: each was refused by one barber, rerouted, then refused by the other (26 refusals in all; 7 left from Barber 1 and 6 from Barber 2). Rewinding recomputes the counts from the recording.
 
-To run locally, use Windows release v0.1.5 or current source. Open the model in Process Editor; it is already bound to the ordinary HaircutService and deployed to P1 and P2. Select the Event Generator: Token Data File Name is (none), Event Triggering File Name is Dual_Sleeping_Barber_Overload.csv (already selected), and Random arrivals is enabled. Build reuses that authored file without overwriting it; the regular Rate and token count do not apply. The generated launcher and recorded overload schedule are included:
+### Run it yourself
+
+Use Windows release v0.1.5 or current source.
+
+1. In the Process Editor, choose **File → Open → Process Definition…** and open **petrinet → Workflow → Dual_Sleeping_Barber.json**.
+
+   ![The Dual Sleeping Barber model in the Process Editor](editor-model.png)
+
+   *The model as the Process Editor shows it. Each barber is a Node (T_in → Place → T_out) bound to the same ordinary HaircutService, with a queue of three. The P1 and P2 badges show the host each barber runs on. When a queue is full, the BUFFER_FULL arc sends the customer to the other barber.*
+
+2. Click **Run on hosts**, then **Run**. Everything the run needs is saved with the example. The **Build** button shows what it uses:
+
+   ![The Build and Run dialog for the Dual Sleeping Barber](build-dialog.png)
+
+   *The example's deployment and its arrival schedule are reused, and hosts P1, P2 and Monitor are started on this computer.*
+
+   The schedule sends 22 customers: one at 0 s, a burst of 20 at 1 s, and one more at 25 s, once the rush has passed. Random arrivals are on, so each customer picks a barber at random.
+
+3. When the run completes, click **Replay the recorded run**.
+
+<details>
+<summary>Files behind this example</summary>
 
 - [Build and Run launcher](../../btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml)
 - [Deployment profile](../../btsn.services/deployments/models/Dual_Sleeping_BarberDeployment.json)
 - [Overload schedule](../../btsn.common.eventgenerators/EventTriggeringFile/Workloads/Dual_Sleeping_Barber_Overload.csv)
 
-The model's declared T_in buffer overrides the host default, so no template changes are needed. Open the saved model, Build, Run on hosts, and replay the collected analysis. The authored CSV supplies all 22 arrivals. Alternatively, from the repository root in PowerShell, use the launcher with a fixed random seed:
+</details>
+
+Alternatively, from the repository root in PowerShell, use the launcher with a fixed random seed:
 
 ```powershell
 ant -f btsn.petrinet.ProjectLoader/Dual_Sleeping_Barber_BuildAndRun.xml "-Darrival.seed=42"
