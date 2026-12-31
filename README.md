@@ -4,9 +4,16 @@
 
 Rule-Propagated Service Orchestration (RPSO) is a decentralised orchestration architecture in which coordination rules, derived from a Petri-net-based process model, are propagated to distributed hosts that execute the process with no central engine.
 
-**RPSO uses Petri net concepts to orchestrate ordinary callable services as a formally defined, distributed system. The services keep their code unchanged, and RPSO's hosts can all run on one machine or be spread across a network, calling services that are both local or remote.**
+**RPSO uses Petri net concepts to orchestrate ordinary callable services as a formally defined, distributed system. The services keep their code unchanged, and RPSO's hosts can all run on one machine or be spread across a network, calling services that are local or remote.**
 
 RPSO is an orchestration infrastructure. You draw a process, and generic hosts carry it out across machines and organisations with no central engine. Inside RPSO the workflow moves as tokens: each token carries the data the next Node needs, and the host that has just run a Node decides, by the rules installed from your model, which Node comes next and sends the token straight to the host running it. Rules are never carried in tokens: deploying a process installs its rules on each host before its first token is sent, and a token carries business data, its version and execution metadata, never rules. A Place reaches a service through an adapter, which turns the arriving token into the call and the service's answer back into a result and a route. So any service, new or existing, is called as it is, where it already runs: a REST endpoint or a method of a Java class.
+
+**Hosts and Nodes**
+
+- **Node**: a logical step of the process, T_in → Place → T_out. Its behaviour comes from the model and is installed on a host as rules and bindings. It is not a program.
+- **RPSO host** (the *orchestration host* of [Architecture.md](Architecture.md#terms); *host* for short): the generic orchestration runtime, running on a physical or virtual machine independently of any particular process. Every host runs the same software, with no process-specific code, and receives only its own Nodes' rules, never the whole process.
+- **Place Service**: the existing business service a Place calls, a REST endpoint or a Java method. It stays unchanged and needs no knowledge of RPSO or the process. A Java method runs inside the RPSO host. A REST service runs on its own **Service Host**, anywhere, which needs no RPSO software at all.
+- **Machine**: any computer. One machine can run several RPSO hosts (the tutorials run six on one), and one host can run Nodes from several processes and versions.
 
 <a id="how-rpso-compares"></a>**How RPSO compares**
 
@@ -69,7 +76,7 @@ The payment test is a starting point. Add more Places and RPSO can coordinate a 
 - **Several versions at once.** Different versions of a process run on the same hosts at the same time, each deployed and measured separately. Where they share a service, the lower-numbered version takes priority ([Priority at a shared service](ServiceTutorial.md#priority-at-a-shared-service)).
 - **Changes on the fly.** A new version of a process can be published to hosts that are already running. No host restarts, and tokens already in flight finish under the version they started with ([Change a running process](Reference.md#8-change-a-running-process)).
 - **Process-driven infrastructure.** Everything RPSO does is a process, with no custom glue code. Host initialisation and record collection are themselves Petri-net processes (administrative version `v999`), deployed on the same hosts as the business workflow, and compensation and service-data requests are processes too ([A run, phase by phase](Architecture.md#a-run-phase-by-phase)).
-- **Across machines and organisations.** The steps can run on different machines, or in different organisations that each run their own hosts, as in the [stroke code](StrokeCode.md), which spans an ambulance service, two hospitals and shared imaging and pathology providers.
+- **Across machines and organisations.** The steps can run on different machines, or in different organisations that each run their own RPSO hosts, as in the [stroke code](StrokeCode.md), which spans an ambulance service, two hospitals and shared imaging and pathology providers.
 - **Measured and replayed.** However large the process grows, every run can be measured and replayed against the same model.
 
 [Where RPSO fits](#where-rpso-fits) compares it with workflow engines, service meshes and load-testing tools.
@@ -163,7 +170,7 @@ No. Tokens carry data, a version label and execution metadata, never rules. Depl
 <details>
 <summary><b>Where is the engine?</b></summary>
 
-There isn't one. Deploying a process installs its rules on each host that runs one of its Nodes. When a token arrives, that host checks its own rules to decide what the token needs, which service to call and where to send the result, and then sends the token straight to the next host. Monitor collects each host's records after the run; it takes no part while the process runs ([A token through an orchestration host](Architecture.md#a-token-through-an-orchestration-host)).
+There is no central engine, but the orchestration is still there: it is distributed. Deploying a process installs each Node's rules on the host that runs it. When a token arrives, that host checks its own rules to decide what the token needs, which service to call and where to send the result, and then sends the token straight to the next host. Monitor collects each host's records after the run; it takes no part while the process runs ([A token through an orchestration host](Architecture.md#a-token-through-an-orchestration-host)).
 </details>
 
 <details>
