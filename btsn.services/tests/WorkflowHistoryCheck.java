@@ -84,6 +84,8 @@ public final class WorkflowHistoryCheck {
         check(endings.contains("1000801     finished at T_out_P4 [abandoned]"), endings);
         check(endings.contains("1000802     joined at T_in_P4"), endings);
         check(endings.contains("2000800     finished at T_out_P2 [withdrawn]"), endings);
+        JSONObject failed = reply("P5", new String[][] {{"1797810764822", "T_out_P5", "1000801", "P5_Place", "FAILED", "FAILED", "", ""}}, new String[0][]);
+        check(WorkflowHistory.report(List.of(failed)).contains("1000801     failed at P5_Place"), "a failure names its place");
         JSONObject open = reply("P3", new String[][] {{"1797810764822", "T_in_P3", "1000802", "", "P3_Place", "ENTER", "", "0"}}, new String[0][]);
         check(WorkflowHistory.report(List.of(open)).contains("1000802     still open (last seen: entered P3_Place)"), "an open token");
     }

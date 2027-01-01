@@ -207,7 +207,7 @@ public final class WorkflowHistory {
                 String type = text(e, "eventType");
                 lines.add(new Line(number(e, "timestamp"), host, token, describe(e), 1));
                 if ("TERMINATE".equals(type)) ending.put(token, "finished at " + text(e, "transitionId") + arc(e));
-                else if ("FAILED".equals(type)) ending.put(token, "failed at " + place(text(e, "toPlace"), text(e, "transitionId"))
+                else if ("FAILED".equals(type)) ending.put(token, "failed at " + place(text(e, "fromPlace"), text(e, "transitionId"))
                     + (text(e, "detail").isEmpty() ? "" : ": " + text(e, "detail")));
                 else if ("FORK_CONSUMED".equals(type)) ending.put(token, "split into its fork's children");
                 else if ("JOIN_CONSUMED".equals(type)) ending.put(token, "joined at " + text(e, "transitionId"));
@@ -254,7 +254,7 @@ public final class WorkflowHistory {
             case "FORK_CONSUMED": return "consumed by the fork at " + transition.replace("_Place", "");
             case "JOIN_CONSUMED": return "consumed by the join at " + transition;
             case "TERMINATE": return "finished at " + transition + arc(e);
-            case "FAILED": return "failed at " + place(to, transition) + (text(e, "detail").isEmpty() ? "" : ": " + text(e, "detail"));
+            case "FAILED": return "failed at " + place(from, transition) + (text(e, "detail").isEmpty() ? "" : ": " + text(e, "detail"));
             default: return type.toLowerCase() + " at " + transition + (to.isEmpty() ? "" : " (" + to + ")")
                 + (text(e, "detail").isEmpty() ? "" : ": " + text(e, "detail"));
         }
