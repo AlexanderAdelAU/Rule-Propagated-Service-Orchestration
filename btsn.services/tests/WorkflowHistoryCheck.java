@@ -18,7 +18,8 @@ public final class WorkflowHistoryCheck {
         process();
         report();
         storage();
-        System.out.println("PASS: workflow history requests, generated process, report and storage");
+        runs();
+        System.out.println("PASS: workflow history requests, runs of workflows, generated process, report and storage");
     }
 
     static void requests() {
@@ -28,6 +29,14 @@ public final class WorkflowHistoryCheck {
         check(r.versions.equals(List.of("v001", "v002")), "versions: " + r.versions);
         check(r.workflowIn("v002") == 2000800 && r.endIn("v002") == 2000900, "v002's numbers for the workflow");
         check(WorkflowHistory.parse("workflow_1000000_v001") == null, "a collection token is not a history request");
+        WorkflowHistory.Request run = WorkflowHistory.parse(WorkflowHistory.token(1000000, 100, List.of("v001")));
+        check(run.count == 100 && run.name().equals("1000000x100"), "a run of workflows: " + run.name());
+        check(run.workflowIn("v001") == 1000000 && run.endIn("v001") == 1010000, "a run's numbers");
+        check(run.workflows().size() == 100 && run.workflows().get(99).equals("1009900"), "a run's workflows");
+        check(WorkflowHistory.token(1000800, 1, List.of("v001")).equals("history_1000800_v001"), "one workflow's token is unchanged");
+        boolean refused = false;
+        try { WorkflowHistory.parse("history_1999900x2_v001"); } catch (IllegalArgumentException e) { refused = true; }
+        check(refused, "a run does not cross into the next version's block");
     }
 
     static void process() {
@@ -87,6 +96,29 @@ public final class WorkflowHistoryCheck {
         check(WorkflowHistory.replied(monitor, "1000800").equals(List.of("P1")), "replies recorded per host");
         WorkflowHistory.clear(monitor, "1000800");
         check(WorkflowHistory.replied(monitor, "1000800").isEmpty() && !Files.exists(report), "a new request starts clean");
+    }
+
+    /** A reply to a run is filed workflow by workflow, each as if asked alone, empty ones included. */
+    @SuppressWarnings("unchecked")
+    static void runs() throws Exception {
+        Path monitor = Files.createTempDirectory("history-run-check");
+        JSONObject p1 = reply("P1", new String[][] {
+            {"1797810764735", "T_in_P1", "1000000", "", "P1_Place", "ENTER", "", "0"},
+            {"1797810764767", "T_out_P1", "1000201", "P1_Place", "P2_Place", "EXIT", "valid", ""},
+            {"1797810764768", "T_out_P1", "2000200", "P1_Place", "P2_Place", "EXIT", "", ""}},
+            new String[][] {{"1000200", "P1_Place", "processToken", "1797810764733", "1797810764753", "1797810764793"}});
+        p1.put("workflow", "1000000x3");
+        Path last = WorkflowHistory.store(monitor, p1.toJSONString());
+        check(last.getFileName().toString().equals("1000200.txt"), "the last workflow's report: " + last);
+        for (String wf : List.of("1000000", "1000100", "1000200"))
+            check(WorkflowHistory.replied(monitor, wf).equals(List.of("P1")), wf + " has P1's reply");
+        String w0 = Files.readString(monitor.resolve("WorkflowHistory/1000000.txt"));
+        String w1 = Files.readString(monitor.resolve("WorkflowHistory/1000100.txt"));
+        String w2 = Files.readString(monitor.resolve("WorkflowHistory/1000200.txt"));
+        check(w0.startsWith("History of workflow 1000000 ") && w0.contains("entered P1_Place") && !w0.contains("1000201"), w0);
+        check(w1.contains("No host holds a record of this workflow."), "a workflow without records:\n" + w1);
+        check(w2.contains("1000201") && w2.contains("2000200") && w2.contains("called P1_Place.processToken") && !w2.contains("1000000 "),
+            "a fork child, another version and a call go to their workflow:\n" + w2);
     }
 
     @SuppressWarnings("unchecked")

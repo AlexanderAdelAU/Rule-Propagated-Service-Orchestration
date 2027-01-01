@@ -25,21 +25,27 @@ import org.json.simple.parser.JSONParser;
  * collector for the records it holds about that workflow, and Monitor assembles them in time order.
  *
  * A request names the workflow (any of its token numbers; its fork children share its last two digits) and the
- * versions to include. Only named versions are included: the same offset in another version is usually another
+ * versions to include. It may name a run of consecutive workflows instead (history_1000000x100_v001): each host
+ * answers the whole run with one reply, and Monitor files it workflow by workflow, as if each had been asked alone. Only named versions are included: the same offset in another version is usually another
  * customer, and a compensation workflow launched by a signal is included by naming its version (v001,v002).
  *
- * Replies are stored in Monitor's WorkflowHistory folder, one file per host, and the report beside them is rebuilt
+ * Replies are stored in Monitor's WorkflowHistory folder, one file per host and workflow, and the report beside them is rebuilt
  * after each reply. Nothing here decides anything about the workflow: history is read-only.
  */
 public final class WorkflowHistory {
     public static final String FOLDER = "WorkflowHistory";
-    private static final Pattern REQUEST = Pattern.compile("history_(\\d+)_((?:v\\d{3},?)+)");
+    private static final Pattern REQUEST = Pattern.compile("history_(\\d+)(?:x(\\d+))?_((?:v\\d{3},?)+)");
 
     private WorkflowHistory() { }
 
     /** A request as its token carries it: history_1000800_v001,v002. */
     public static String token(int workflow, List<String> versions) {
-        return "history_" + workflow + "_" + String.join(",", versions);
+        return token(workflow, 1, versions);
+    }
+
+    /** A request for count consecutive workflows from this one: history_1000000x100_v001. */
+    public static String token(int workflow, int count, List<String> versions) {
+        return "history_" + workflow + (count == 1 ? "" : "x" + count) + "_" + String.join(",", versions);
     }
 
     /** The request in a collector's token, or null when the token is not a history request. */
@@ -48,18 +54,26 @@ public final class WorkflowHistory {
         Matcher m = REQUEST.matcher(token);
         if (!m.find()) return null;
         List<String> versions = new ArrayList<>();
-        for (String v : m.group(2).split(",")) if (!v.isEmpty() && !versions.contains(v)) versions.add(v);
-        return new Request(Integer.parseInt(m.group(1)), versions);
+        for (String v : m.group(3).split(",")) if (!v.isEmpty() && !versions.contains(v)) versions.add(v);
+        return new Request(Integer.parseInt(m.group(1)), m.group(2) == null ? 1 : Integer.parseInt(m.group(2)), versions);
     }
 
-    /** One request: the workflow's first token number in its own version, and the versions to include. */
+    /**
+     * One request: the first workflow's first token number in its own version, how many consecutive workflows
+     * (1 for one), and the versions to include. A run stays inside its version's block.
+     */
     public static final class Request {
         public final int workflow;
+        public final int count;
         public final List<String> versions;
 
-        Request(int token, List<String> versions) {
+        Request(int token, int count, List<String> versions) {
             this.workflow = token - token % VersionConstants.TOKEN_INCREMENT;
+            this.count = count;
             this.versions = versions;
+            if (count < 1 || VersionConstants.workflowIndex(workflow) + count > VersionConstants.WORKFLOWS_PER_VERSION)
+                throw new IllegalArgumentException("A history request covers 1 to " + (VersionConstants.WORKFLOWS_PER_VERSION
+                    - VersionConstants.workflowIndex(workflow)) + " workflows from " + workflow + ": " + count);
         }
 
         /** The workflow's first token number in a version: the same offset in that version's block. */
@@ -67,19 +81,62 @@ public final class WorkflowHistory {
             return VersionConstants.getWorkflowBase(version) + workflow % VersionConstants.VERSION_BLOCK_SIZE;
         }
 
-        /** The workflow's token numbers in a version run from workflowIn(version) to this, exclusive. */
+        /** The requested token numbers in a version run from workflowIn(version) to this, exclusive. */
         public int endIn(String version) {
-            return workflowIn(version) + VersionConstants.TOKEN_INCREMENT;
+            return workflowIn(version) + count * VersionConstants.TOKEN_INCREMENT;
         }
 
+        /** 1000800 for one workflow, 1000000x100 for a run. */
         public String name() {
-            return Integer.toString(workflow);
+            return count == 1 ? Integer.toString(workflow) : workflow + "x" + count;
+        }
+
+        /** The name of each workflow requested, in order. */
+        public List<String> workflows() {
+            List<String> names = new ArrayList<>();
+            for (int n = 0; n < count; n++) names.add(Integer.toString(workflow + n * VersionConstants.TOKEN_INCREMENT));
+            return names;
+        }
+
+        /** The requested workflow a token belongs to, whatever its version. */
+        String workflowOf(long token) {
+            long offset = token % VersionConstants.VERSION_BLOCK_SIZE;
+            return Long.toString(workflow - workflow % VersionConstants.VERSION_BLOCK_SIZE
+                + offset - offset % VersionConstants.TOKEN_INCREMENT);
         }
     }
 
-    /** Stores one host's reply and rebuilds the report. Returns the report's path. */
+    /**
+     * Stores one host's reply and rebuilds the report. A reply to a run is split first: each workflow of the run gets
+     * the host's records about it, or none, as if it had been asked alone. Returns the (last) report's path.
+     */
+    @SuppressWarnings("unchecked")
     public static Path store(Path monitorFolder, String reply) throws Exception {
         JSONObject data = (JSONObject)new JSONParser().parse(reply);
+        Request run = parse("history_" + data.get("workflow") + "_" + data.get("versions"));
+        if (run == null || run.count == 1) return store(monitorFolder, data, reply);
+        Map<String, JSONObject> parts = new LinkedHashMap<>();
+        for (String workflow : run.workflows()) {
+            JSONObject part = new JSONObject();
+            for (Object key : data.keySet()) if (!"events".equals(key) && !"calls".equals(key)) part.put(key, data.get(key));
+            part.put("workflow", workflow);
+            part.put("events", new JSONArray());
+            part.put("calls", new JSONArray());
+            parts.put(workflow, part);
+        }
+        for (String list : new String[] {"events", "calls"})
+            for (Object o : array(data, list)) {
+                JSONObject row = (JSONObject)o;
+                String token = text(row, "events".equals(list) ? "tokenId" : "sequenceID");
+                JSONObject part = token.isEmpty() ? null : parts.get(run.workflowOf(Long.parseLong(token)));
+                if (part != null) ((JSONArray)part.get(list)).add(row);
+            }
+        Path report = null;
+        for (JSONObject part : parts.values()) report = store(monitorFolder, part, part.toJSONString());
+        return report;
+    }
+
+    private static Path store(Path monitorFolder, JSONObject data, String reply) throws Exception {
         String workflow = String.valueOf(data.get("workflow"));
         String host = String.valueOf(data.get("host"));
         Path folder = monitorFolder.resolve(FOLDER).resolve(workflow);

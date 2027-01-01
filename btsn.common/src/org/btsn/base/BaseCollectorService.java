@@ -96,7 +96,8 @@ public abstract class BaseCollectorService {
     // =============================================================================
 
     /**
-     * The records this host holds about one workflow, for its history (token: history_1000800_v001,v002).
+     * The records this host holds about one workflow, or a run of them, for its history (token: history_1000800_v001,v002
+     * or history_1000000x100_v001).
      * Returns every transition event and every service call of the workflow's tokens (the workflow and its fork
      * children) in each named version. Read-only: nothing about the workflow is changed.
      */
@@ -106,11 +107,17 @@ public abstract class BaseCollectorService {
         reply.put("host", host);
         reply.put("reportingService", getCollectorName());
         reply.put("collectionTime", System.currentTimeMillis());
-        org.btsn.deployment.WorkflowHistory.Request request = org.btsn.deployment.WorkflowHistory.parse(token);
+        org.btsn.deployment.WorkflowHistory.Request request;
+        try {
+            request = org.btsn.deployment.WorkflowHistory.parse(token);
+        } catch (IllegalArgumentException e) {
+            request = null;
+            reply.put("error", e.getMessage());
+        }
         if (request == null) {
             reply.put("workflow", "unknown");
             reply.put("versions", "");
-            reply.put("error", "not a history request: " + token);
+            reply.putIfAbsent("error", "not a history request: " + token);
             return reply.toJSONString();
         }
         reply.put("workflow", request.name());

@@ -354,9 +354,11 @@
     </target>
 
     <!-- The history of every workflow of the run, for an audit against Monitor's collected records (after RUN FINISHED,
-         hosts still up): ant -f <launcher> history-audit -Dhistory.workflows=v001:10[,v002:10]
+         hosts still up): ant -f <launcher> history-audit -Dhistory.workflows=v001:10[,v002:10] [-Dhistory.batch=100]
+         Each request asks history.batch consecutive workflows, and each host answers it with one reply.
          Then stop the hosts and compare: ant -f <launcher> history-audit-compare -->
     <property name="history.workflows" value="${eg1.version}:${eg1.tokens}"/>
+    <property name="history.batch" value="100"/>
     <target name="history-audit" description="Request every workflow's history (-Dhistory.workflows=v001:10,v002:10); then stop the hosts and run history-audit-compare">
         <fail message="Start the run first: ${hosts.plan.file} does not exist yet.">
             <condition><not><available file="${hosts.plan.file}"/></not></condition>
@@ -366,6 +368,7 @@
             <arg value="generator=${collector.event.generator.class}"/><arg value="operation=collectWorkflowHistory"/>
             <arg value="version=${collector.version}"/><arg value="process=common/Collectors/Workflow_History"/>
             <arg value="workflows=${history.workflows}"/><arg value="monitor=${monitor.project.dir}"/><arg value="limit=${history.limit.seconds}"/>
+            <arg value="batch=${history.batch}"/>
         </host-launch>
     </target>
 
