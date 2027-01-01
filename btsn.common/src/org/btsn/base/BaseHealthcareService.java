@@ -6,20 +6,14 @@ import org.btsn.utils.SequenceUtils;
 import org.btsn.utils.TimeStampUtils;
 import org.btsn.exceptions.ServiceProcessingException;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.sql.Statement;
-
 /**
  * Abstract base class for all healthcare services
- * Handles common functionality like JSON processing, token parsing, database setup
+ * Handles common functionality like JSON processing and token parsing
  */
 public abstract class BaseHealthcareService {
     
     protected final String sequenceID;
     protected final String placeId;
-    protected final Connection database;
     protected final JsonTokenParser tokenParser;
     protected final JsonResponseBuilder responseBuilder;
     
@@ -31,9 +25,8 @@ public abstract class BaseHealthcareService {
         this.placeId = serviceType.toUpperCase() + "_PLACE_" + sequenceID;
         this.tokenParser = new JsonTokenParser(placeId);
         this.responseBuilder = new JsonResponseBuilder();
-        this.database = initializeDatabase(serviceType);
         
-        // Setup service-specific database schema
+        // Service-specific setup (Treatment keeps its own file database)
         setupServiceDatabase();
         
         System.out.printf("[%s] %s initialized for sequence: %s\n", 
@@ -105,37 +98,6 @@ public abstract class BaseHealthcareService {
     protected abstract void setupServiceDatabase();    // Service-specific DB setup
     
     /**
-     * Common database initialization
-     */
-    private Connection initializeDatabase(String serviceType) {
-        try {
-            String dbURL = String.format("jdbc:derby:memory:%sDB_%s_%d;create=true", 
-                serviceType, sequenceID, System.nanoTime());
-            Connection conn = DriverManager.getConnection(dbURL);
-            
-            System.out.printf("[%s] Database initialized\n", placeId);
-            return conn;
-            
-        } catch (SQLException e) {
-            throw new RuntimeException("Failed to initialize database: " + e.getMessage(), e);
-        }
-    }
-    
-    /**
-     * Helper method to execute table creation
-     */
-    protected void createTables(String[] tableDefinitions) {
-        try (Statement stmt = database.createStatement()) {
-            for (String tableDef : tableDefinitions) {
-                stmt.execute(tableDef);
-            }
-            System.out.printf("[%s] Database tables created\n", placeId);
-        } catch (SQLException e) {
-            throw new RuntimeException("Failed to create tables: " + e.getMessage(), e);
-        }
-    }
-    
-    /**
      * Generate assessment ID using common utility
      */
     protected String generateAssessmentId(String prefix, String patientId) {
@@ -149,22 +111,7 @@ public abstract class BaseHealthcareService {
         return TimeStampUtils.getCurrentTimestamp();
     }
     
-    /**
-     * Common shutdown method
-     */
-    public void shutdown() {
-        try {
-            if (database != null && !database.isClosed()) {
-                database.close();
-                System.out.printf("[%s] Database closed\n", placeId);
-            }
-        } catch (SQLException e) {
-            System.err.printf("[%s] Error closing database: %s\n", placeId, e.getMessage());
-        }
-    }
-    
     // Getters for protected access
     protected String getSequenceID() { return sequenceID; }
     protected String getPlaceId() { return placeId; }
-    protected Connection getDatabase() { return database; }
 }
