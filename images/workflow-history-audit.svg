@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" role="img" aria-labelledby="t d">
+  <title id="t">How workflow history is checked</title>
+  <desc id="d">Each host keeps its own records. The existing collection sends every record to the Monitor after the run. The history token gathers one workflow's records on request. The audit checks that every collected event and service call appears in the workflow's history: 199 workflows, 4,813 collected events, none missing.</desc>
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2521f"/></marker>
+    <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#182238"/></marker>
+    <g id="db"><ellipse cx="0" cy="0" rx="11" ry="4" fill="#ffffff" stroke="#5b6475" stroke-width="1.3"/><path d="M-11 0v14a11 4 0 0 0 22 0V0" fill="#ffffff" stroke="#5b6475" stroke-width="1.3"/><path d="M-11 7a11 4 0 0 0 22 0" fill="none" stroke="#5b6475" stroke-width="1"/></g>
+  </defs>
+  <rect width="1000" height="470" fill="#ffffff"/>
+  <g font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" fill="#182238">
+    <!-- hosts -->
+    <text x="40" y="52" font-size="15" font-weight="600">Hosts</text>
+    <text x="40" y="70" font-size="12.5" fill="#5b6475">each keeps its own records,</text>
+    <text x="40" y="86" font-size="12.5" fill="#5b6475">written as events happen</text>
+    <g>
+      <rect x="40" y="110" width="170" height="56" rx="8" fill="#f5f2eb" stroke="#d9d3c6"/>
+      <text x="58" y="143" font-size="15" font-weight="600">P1</text><use href="#db" x="180" y="130"/>
+      <rect x="40" y="196" width="170" height="56" rx="8" fill="#f5f2eb" stroke="#d9d3c6"/>
+      <text x="58" y="229" font-size="15" font-weight="600">P2</text><use href="#db" x="180" y="216"/>
+      <text x="118" y="290" font-size="20" fill="#5b6475" text-anchor="middle">&#8942;</text>
+      <rect x="40" y="306" width="170" height="56" rx="8" fill="#f5f2eb" stroke="#d9d3c6"/>
+      <text x="58" y="339" font-size="15" font-weight="600">Pn</text><use href="#db" x="180" y="326"/>
+    </g>
+    <!-- collection path -->
+    <g stroke="#5b6475" stroke-width="1.6" fill="none">
+      <path d="M212 132 C300 120 330 98 398 96" marker-end="url(#ag)"/>
+      <path d="M212 220 C300 200 330 104 398 100" marker-end="url(#ag)"/>
+      <path d="M212 330 C310 300 330 112 398 104" marker-end="url(#ag)"/>
+    </g>
+    <rect x="400" y="50" width="250" height="96" rx="10" fill="#ffffff" stroke="#5b6475" stroke-width="1.6"/>
+    <text x="418" y="80" font-size="12" font-weight="600" fill="#5b6475" letter-spacing="1">1 · COLLECTION</text>
+    <text x="418" y="104" font-size="15" font-weight="600">Monitor: collected records</text>
+    <text x="418" y="126" font-size="13" fill="#5b6475">after the run, every workflow</text>
+    <!-- history path -->
+    <g stroke="#c2521f" stroke-width="1.8" fill="none">
+      <path d="M212 146 C320 170 330 360 398 366" marker-end="url(#ao)"/>
+      <path d="M212 236 C320 250 330 368 398 370" marker-end="url(#ao)"/>
+      <path d="M212 344 C300 356 340 372 398 374" marker-end="url(#ao)"/>
+    </g>
+    <rect x="400" y="322" width="250" height="96" rx="10" fill="#ffffff" stroke="#c2521f" stroke-width="1.8"/>
+    <text x="418" y="352" font-size="12" font-weight="600" fill="#c2521f" letter-spacing="1">2 · HISTORY TOKEN</text>
+    <text x="418" y="376" font-size="15" font-weight="600">Monitor: workflow history</text>
+    <text x="418" y="398" font-size="13" fill="#5b6475">on request, one workflow</text>
+    <text x="525" y="444" font-size="12.5" fill="#5b6475" text-anchor="middle">no central store: a token gathers each host's records</text>
+    <!-- audit -->
+    <g stroke="#182238" stroke-width="1.6" fill="none">
+      <path d="M652 98 C700 100 720 170 738 196" marker-end="url(#ai)"/>
+      <path d="M652 370 C700 368 720 300 738 272" marker-end="url(#ai)"/>
+    </g>
+    <rect x="740" y="186" width="230" height="98" rx="10" fill="#182238"/>
+    <text x="758" y="214" font-size="15" font-weight="600" fill="#ffffff">Audit</text>
+    <text x="758" y="236" font-size="12.5" fill="#e9edf3">every collected event and service</text>
+    <text x="758" y="254" font-size="12.5" fill="#e9edf3">call must appear in the workflow's</text>
+    <text x="758" y="272" font-size="12.5" fill="#e9edf3">history</text>
+    <rect x="740" y="298" width="230" height="58" rx="10" fill="#f5f2eb" stroke="#d9d3c6"/>
+    <text x="855" y="322" font-size="13.5" font-weight="600" text-anchor="middle">199 workflows · 4,813 events</text>
+    <text x="855" y="343" font-size="13.5" font-weight="600" fill="#c2521f" text-anchor="middle">0 missing</text>
+  </g>
+</svg>
