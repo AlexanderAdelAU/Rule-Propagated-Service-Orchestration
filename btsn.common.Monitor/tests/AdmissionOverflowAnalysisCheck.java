@@ -90,6 +90,9 @@ public class AdmissionOverflowAnalysisCheck {
         contains(report, "Structural result:         [CHECK]");
         contains(report, "Lost in transit (sent, never recorded arriving): 1 [1030000]");
         contains(report, "Roots still open at capture: [1060000]");
+        // Every failure names its workflows, so each can be looked up.
+        contains(report, "1 failed at P2_Place: " + FULL + "; EXHAUSTED\n       workflows: 1020000\n");
+        contains(report, "1 failed at P1_Place: expired: its lifetime (token.expire) ran out\n       workflows: 1050000\n");
         contains(report, "ADMISSION AND OVERFLOW");
         contains(report, "7 of 7");
         contains(report, "Sent here, never recorded arriving:  1  [CHECK]");
