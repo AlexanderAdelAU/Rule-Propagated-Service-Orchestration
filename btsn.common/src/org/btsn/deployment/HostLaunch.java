@@ -254,7 +254,9 @@ public final class HostLaunch {
         List<String> missing = new ArrayList<>(hosts);
         missing.removeAll(replied);
         if (print) {
-            if (Files.exists(report)) System.out.println("\n" + Files.readString(report, StandardCharsets.UTF_8));
+            // From the replies themselves: Monitor may still be rebuilding its report with the last one.
+            Path replies = monitor.resolve(WorkflowHistory.FOLDER).resolve(last);
+            if (Files.isDirectory(replies)) System.out.println("\n" + WorkflowHistory.report(replies));
             System.out.println("Report: " + report.toAbsolutePath());
         }
         return missing;

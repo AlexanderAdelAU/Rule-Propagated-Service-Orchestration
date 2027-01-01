@@ -141,10 +141,17 @@ public final class WorkflowHistory {
         String host = String.valueOf(data.get("host"));
         Path folder = monitorFolder.resolve(FOLDER).resolve(workflow);
         Files.createDirectories(folder);
-        Files.writeString(folder.resolve(host + ".json"), reply, StandardCharsets.UTF_8);
+        write(folder.resolve(host + ".json"), reply);
         Path report = monitorFolder.resolve(FOLDER).resolve(workflow + ".txt");
-        Files.writeString(report, report(folder), StandardCharsets.UTF_8);
+        write(report, report(folder));
         return report;
+    }
+
+    /** Written beside the file and moved into place, so a reader never sees half a reply or an empty report. */
+    private static void write(Path file, String text) throws Exception {
+        Path temporary = file.resolveSibling(file.getFileName() + ".writing");
+        Files.writeString(temporary, text, StandardCharsets.UTF_8);
+        Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** The hosts that have replied for a workflow so far. */
