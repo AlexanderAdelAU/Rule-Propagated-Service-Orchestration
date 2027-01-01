@@ -24,6 +24,13 @@ public final class HealthcareServiceCheck {
         require("DIRECT_TO_TREATMENT".equals(((JSONObject) directTriage.get("routing_decision")).get("routing_path")), "Critical case lost its direct route");
         JSONObject direct = result(treatment.executeDirectTreatment(directTriage.toJSONString()), "treatmentResults");
         require(Boolean.TRUE.equals(direct.get("feedforward")), "Direct treatment lost its route identity");
+        require("TREATMENT_COMPLETE".equals(direct.get("status")) && "EMERGENCY".equals(direct.get("treatment_category")) && "PAT-002".equals(direct.get("patient_id"))
+            && String.valueOf(direct.get("interventions_performed")).contains("Cath_Lab_Activation")
+            && String.valueOf(direct.get("discharge_recommendation")).startsWith("ADMIT"), "A critical patient sent directly was not treated: " + direct);
+        JSONObject minor = result(treatment.executeDirectTreatment("{\"data\":{\"patientId\":\"PAT-003\",\"chief_complaint\":\"minor cut\"}}"), "treatmentResults");
+        require("TREATMENT_COMPLETE".equals(minor.get("status")) && String.valueOf(minor.get("discharge_recommendation")).startsWith("HOME"), "A minor case: " + minor);
+        JSONObject declined = result(treatment.executeDirectTreatment("{\"data\":{\"patientId\":\"PAT-004\",\"chief_complaint\":\"chest pain\"}}"), "treatmentResults");
+        require("NOT_TREATED".equals(declined.get("status")) && declined.get("reason") != null, "A declined patient reported as treated: " + declined);
         JSONObject federated = result(radiology.federatedRadiologyRequest("{\"data\":{\"patientId\":\"EXT-001\",\"condition\":\"chest pain\",\"external_hospital\":\"EXTERNAL_HOSPITAL_001\"}}"), "radiologyResults");
         require(Boolean.TRUE.equals(federated.get("cross_facility_audit")), "Federated audit fields are outside the declared result");
         require(federated.get("federated_request_id") != null, "Missing federated request ID");

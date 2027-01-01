@@ -99,8 +99,8 @@
       "service": "TreatmentService",
       "implementationClass": "org.btsn.business.healthcare.TreatmentService",
       "operation": "executeDirectTreatment",
-      "description": "Treats a simple case sent straight from triage; a complex case is marked as needing a full workup.",
-      "returns": "Treatment results with status TREATMENT_COMPLETE. No routing value.",
+      "description": "Treats a patient sent straight from triage without waiting for diagnostics: critical cases first, and simple ones. Any other case is declined as needing a full workup.",
+      "returns": "Treatment results with status TREATMENT_COMPLETE, or NOT_TREATED if declined. No routing value.",
       "inputs": [
         "triageResults"
       ],
