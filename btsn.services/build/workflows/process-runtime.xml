@@ -353,6 +353,22 @@
         </host-launch>
     </target>
 
+    <!-- The history of every workflow of the run, for an audit against Monitor's collected records (after RUN FINISHED,
+         hosts still up): ant -f <launcher> history-audit -Dhistory.workflows=v001:10[,v002:10]
+         Then stop the hosts and compare: ant -f <launcher> history-audit-compare -->
+    <property name="history.workflows" value="${eg1.version}:${eg1.tokens}"/>
+    <target name="history-audit" description="Request every workflow's history (-Dhistory.workflows=v001:10,v002:10); then stop the hosts and run history-audit-compare">
+        <fail message="Start the run first: ${hosts.plan.file} does not exist yet.">
+            <condition><not><available file="${hosts.plan.file}"/></not></condition>
+        </fail>
+        <host-launch command="history-audit">
+            <arg value="plan=${hosts.plan.file}"/><arg value="classpath=${toString:generator.classpath}"/><arg value="dir=${generator.project.dir}"/>
+            <arg value="generator=${collector.event.generator.class}"/><arg value="operation=collectWorkflowHistory"/>
+            <arg value="version=${collector.version}"/><arg value="process=common/Collectors/Workflow_History"/>
+            <arg value="workflows=${history.workflows}"/><arg value="monitor=${monitor.project.dir}"/><arg value="limit=${history.limit.seconds}"/>
+        </host-launch>
+    </target>
+
     <!-- One self-contained package per machine for the hosts that run on other machines: <launcher>_<nodes>, for example
          P1_P2_P3_P4_ForkRebalance_Workflow_LiveChange_P3P6 for P3 and P6 on 192.168.1.90. -->
     <property name="host.packages" value="remote"/>
