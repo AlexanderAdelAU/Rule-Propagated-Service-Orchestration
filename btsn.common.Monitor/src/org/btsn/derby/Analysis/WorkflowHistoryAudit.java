@@ -31,21 +31,23 @@ import org.json.simple.parser.JSONParser;
  * Monitor stores the version in that column (MonitorService.writeServiceContribution), which the token already gives.
  *
  * Run with Monitor stopped (its database is then free), in Monitor's folder:
- *   java ... org.btsn.derby.Analysis.WorkflowHistoryAudit [monitor-folder]
+ *   java ... org.btsn.derby.Analysis.WorkflowHistoryAudit [monitor-folder] [run-name]
+ * Besides the printed table it writes WorkflowHistory/audit.csv, one row per workflow, for charts and tables.
  */
 public final class WorkflowHistoryAudit {
     private WorkflowHistoryAudit() { }
 
     public static void main(String[] args) throws Exception {
         Path monitor = Path.of(args.length > 0 ? args[0] : "");
-        int failures = audit(monitor, System.out::println);
+        String run = args.length > 1 ? args[1] : "";
+        int failures = audit(monitor, run, System.out::println);
         System.exit(failures == 0 ? 0 : 1);
     }
 
     interface Out { void println(String s); }
 
     /** Audits every history in the folder; returns how many workflows lack a collected record. */
-    static int audit(Path monitor, Out out) throws Exception {
+    static int audit(Path monitor, String run, Out out) throws Exception {
         Path folder = monitor.resolve(WorkflowHistory.FOLDER);
         List<Path> workflows = new ArrayList<>();
         if (Files.isDirectory(folder))
@@ -58,6 +60,8 @@ public final class WorkflowHistoryAudit {
         }
         int failures = 0, collectedTotal = 0, historyTotal = 0, emptyBoth = 0;
         Map<String, Integer> extraKinds = new TreeMap<>();
+        StringBuilder csv = new StringBuilder("run,workflow,versions,hosts_replied,collected_events,history_events,missing_events,"
+            + "collected_calls,history_calls,missing_calls,extra_events,extra_kinds\n");
         try (Connection db = DriverManager.getConnection("jdbc:derby:" + monitor.resolve("ServiceAnalysisDataBase"))) {
             out.println(String.format("%-10s %-6s %10s %10s %8s %10s   %s", "Workflow", "Hosts", "Collected", "History", "Missing",
                 "Calls", "Extra in history (by kind)"));
@@ -109,11 +113,21 @@ public final class WorkflowHistoryAudit {
                 out.println(String.format("%-10s %-6d %10d %10d %8s %10s   %s", wf.getFileName(), replies.size(), collected.size(), history.size(),
                     missing.size() + missingCalls.size() == 0 ? "0" : (missing.size() + missingCalls.size()) + " !",
                     collectedCalls.size() + "/" + historyCalls.size(), extra.isEmpty() ? "-" : extra.toString()));
+                int extraCount = 0;
+                for (int n : extra.values()) extraCount += n;
+                csv.append(quote(run)).append(',').append(wf.getFileName()).append(',').append(quote(String.join(" ", request.versions)))
+                   .append(',').append(replies.size()).append(',').append(collected.size()).append(',').append(history.size())
+                   .append(',').append(missing.size()).append(',').append(collectedCalls.size()).append(',').append(historyCalls.size())
+                   .append(',').append(missingCalls.size()).append(',').append(extraCount).append(',')
+                   .append(quote(extra.isEmpty() ? "" : extra.toString().replaceAll("[{}]", ""))).append('\n');
                 for (String m : missing) out.println("           missing from history: event " + m);
                 for (String m : missingCalls) out.println("           missing from history: call " + m);
             }
         }
+        Path csvFile = folder.resolve("audit.csv");
+        Files.writeString(csvFile, csv.toString(), StandardCharsets.UTF_8);
         out.println("");
+        out.println("Per-workflow results: " + csvFile.toAbsolutePath());
         out.println("Workflows audited: " + workflows.size() + (emptyBoth > 0 ? " (" + emptyBoth + " with no record anywhere)" : ""));
         out.println("Collected events: " + collectedTotal + "; history events: " + historyTotal);
         out.println("Extra in history, by kind: " + (extraKinds.isEmpty() ? "none" : extraKinds.toString()));
@@ -121,6 +135,11 @@ public final class WorkflowHistoryAudit {
             ? "RESULT: [OK] every collected event and service call appears in its workflow's history"
             : "RESULT: [FAIL] " + failures + " workflow(s) lack collected records in their history");
         return failures;
+    }
+
+    /** A CSV field, quoted when it holds a comma or a quote. */
+    private static String quote(String s) {
+        return s.contains(",") || s.contains("\"") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
     }
 
     private static String event(String token, String transition, String time, String type) {
