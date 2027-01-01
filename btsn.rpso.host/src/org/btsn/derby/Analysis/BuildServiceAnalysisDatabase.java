@@ -628,6 +628,8 @@ public class BuildServiceAnalysisDatabase {
 		manageTable(statement, TRANSITION_FIRINGS_TABLE, createTransitionFiringsSQL);
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "arcValue", "VARCHAR(100)");
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		// Collection pairs each token's entry with its exit: without this it reads the whole table for every token.
+		addIndexIfMissing(statement, "TRANSITION_FIRINGS_TOKEN", TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 		
 		// 10. TOKEN_GENEALOGY table
 		// NOTE: Composite primary key (parentTokenId, childTokenId, forkTimestamp) allows
@@ -1620,6 +1622,15 @@ public class BuildServiceAnalysisDatabase {
 			logger.info("Added column " + column + " to " + tableName);
 		} catch (SQLException alreadyThere) {
 			// the column exists
+		}
+	}
+
+	private void addIndexIfMissing(Statement statement, String index, String tableName, String columns) throws SQLException {
+		try {
+			statement.execute("CREATE INDEX " + index + " ON " + tableName + " (" + columns + ")");
+			logger.info("Added index " + index + " to " + tableName);
+		} catch (SQLException e) {
+			if (!"X0Y32".equals(e.getSQLState())) throw e; // X0Y32: the index exists
 		}
 	}
 
