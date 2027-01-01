@@ -122,7 +122,8 @@ public class TreatmentService extends BaseHealthcareService {
     /**
      * FEEDFORWARD: Direct treatment from Triage - PURE BUSINESS LOGIC
      * 
-     * Bypasses full diagnostic workup for simple cases.
+     * Treats without waiting for the diagnostic workup: critical patients Triage sent straight here (treat first,
+     * investigate after) and simple cases that need no workup.
      * This is a legitimate business use case, not infrastructure.
      * 
      * Business responsibilities:
@@ -135,12 +136,12 @@ public class TreatmentService extends BaseHealthcareService {
      * - Returns: Pure business results (direct treatment execution)
      * - Infrastructure (tokens, timing) handled by ServiceHelper
      * 
-     * USE CASES: Minor injuries, routine medications, discharge instructions
+     * USE CASES: Heart attack, stroke, severe bleeding; minor injuries, routine medications, discharge instructions
      */
     public String executeDirectTreatment(String cleanBusinessData) {
         System.out.printf("[%s] ========== DIRECT TREATMENT (FEEDFORWARD) START ==========\n", getPlaceId());
         System.out.printf("[%s] Processing direct treatment from triage for sequenceID: %s\n", getPlaceId(), getSequenceID());
-        System.out.printf("[%s] ðŸ”„ FEEDFORWARD: Bypassing diagnostic services for simple case\n", getPlaceId());
+        System.out.printf("[%s] ðŸ”„ FEEDFORWARD: Treating without waiting for diagnostic services\n", getPlaceId());
         System.out.printf("[%s] Received clean business data length: %d\n", getPlaceId(), 
             cleanBusinessData != null ? cleanBusinessData.length() : 0);
         
@@ -155,7 +156,6 @@ public class TreatmentService extends BaseHealthcareService {
             String businessResults = processDirectTreatmentAssessment(actualTriageData);
             
             System.out.printf("[%s] ========== DIRECT TREATMENT COMPLETE ==========\n", getPlaceId());
-            System.out.printf("[%s] ðŸŽ¯ FEEDFORWARD SUCCESS - SIMPLE CASE RESOLVED EFFICIENTLY ðŸŽ¯\n", getPlaceId());
             
             // Return pure business results - ServiceHelper will enrich with metadata
             return businessResults;
@@ -259,7 +259,8 @@ public class TreatmentService extends BaseHealthcareService {
             }
             
             // Execute direct treatment
-            DirectTreatmentExecution execution = executeSimpleTreatment(triageTokenInfo, decision);
+            DirectTreatmentExecution execution = decision.emergency
+                ? executeEmergencyTreatment(decision) : executeSimpleTreatment(triageTokenInfo, decision);
             
             // Create assessment result
             DirectTreatmentAssessment assessment = new DirectTreatmentAssessment(treatmentId);
@@ -536,8 +537,18 @@ public class TreatmentService extends BaseHealthcareService {
         String indication = triageInfo.getIndication() != null ? triageInfo.getIndication().toLowerCase() : "";
         String acuityLevel = extractValue(triageInfo.getOriginalToken(), "acuity_level", "ESI_3");
         
-        // Simple cases appropriate for direct treatment
-        if (indication.contains("minor") || indication.contains("simple") || 
+        // Critical: Triage judged that delay is dangerous. Treat first, investigate after.
+        if ("DIRECT_TO_TREATMENT".equals(extractValue(triageInfo.getOriginalToken(), "routing_path", ""))) {
+            decision.appropriateForDirectTreatment = true;
+            decision.emergency = true;
+            decision.treatmentCategory = "EMERGENCY";
+            decision.treatmentProtocol = "TREAT_FIRST_PROTOCOL";
+            decision.estimatedDuration = "Immediate";
+            String prepared = extractArrayValue(triageInfo.getOriginalToken(), "required_treatment_preparation");
+            if (prepared != null && !prepared.isEmpty()) decision.requiredSupplies.addAll(Arrays.asList(prepared.split(",")));
+            
+        // Simple cases need no workup
+        } else if (indication.contains("minor") || indication.contains("simple") || 
             acuityLevel.equals("ESI_4") || acuityLevel.equals("ESI_5")) {
             
             decision.appropriateForDirectTreatment = true;
@@ -550,14 +561,30 @@ public class TreatmentService extends BaseHealthcareService {
         } else {
             // Complex cases need full diagnostic workup
             decision.appropriateForDirectTreatment = false;
-            decision.redirectReason = "Patient requires full diagnostic workup - " + 
-                                      "forwarding to Radiology, Laboratory, and Cardiology";
+            decision.redirectReason = "Patient requires full diagnostic workup";
         }
         
         System.out.printf("[%s] Direct treatment appropriate: %s\n", 
             getPlaceId(), decision.appropriateForDirectTreatment);
         
         return decision;
+    }
+    
+    /**
+     * Treat a critical patient at once with what Triage had prepared; the diagnostics follow, after admission
+     */
+    private DirectTreatmentExecution executeEmergencyTreatment(DirectTreatmentDecision decision) {
+        DirectTreatmentExecution execution = new DirectTreatmentExecution();
+        execution.startTime = getCurrentTimestamp();
+        execution.category = decision.treatmentCategory;
+        execution.interventionsPerformed.add("Immediate stabilisation");
+        execution.interventionsPerformed.addAll(decision.requiredSupplies);
+        execution.outcome = "Emergency treatment started";
+        execution.dischargeRecommendation = "ADMIT - diagnostics follow treatment";
+        execution.endTime = getCurrentTimestamp();
+        
+        System.out.printf("[%s] Emergency treatment executed\n", getPlaceId());
+        return execution;
     }
     
     /**
@@ -726,15 +753,16 @@ public class TreatmentService extends BaseHealthcareService {
     private TokenInfo parseTokenInfo(String data) {
         TokenInfo tokenInfo = new TokenInfo();
         tokenInfo.setOriginalToken(data);
-        tokenInfo.setPatientId(extractValue(data, "patient_id", "P_Unknown"));
-        tokenInfo.setProviderId(extractValue(data, "provider_id", "PROVIDER_Unknown"));
+        tokenInfo.setPatientId(extractValue(data, "patient_id", extractValue(data, "patientId", "P_Unknown")));
+        tokenInfo.setProviderId(extractValue(data, "provider_id", extractValue(data, "providerId", "PROVIDER_Unknown")));
         tokenInfo.setIndication(extractValue(data, "chief_complaint", "unknown"));
         return tokenInfo;
     }
     
     private TokenInfo cleanTokenInfo(TokenInfo tokenInfo) {
         TokenInfo cleaned = new TokenInfo();
-        cleaned.setOriginalToken(cleanValue(tokenInfo.getOriginalToken()));
+        // Kept as it came: the values are still to be read from it by name, which needs its quotes.
+        cleaned.setOriginalToken(tokenInfo.getOriginalToken() == null ? "" : tokenInfo.getOriginalToken());
         cleaned.setPatientId(cleanValue(tokenInfo.getPatientId()));
         cleaned.setProviderId(cleanValue(tokenInfo.getProviderId()));
         cleaned.setIndication(cleanValue(tokenInfo.getIndication()));
@@ -968,6 +996,7 @@ public class TreatmentService extends BaseHealthcareService {
     
     private static class DirectTreatmentDecision {
         boolean appropriateForDirectTreatment = false;
+        boolean emergency = false;
         String treatmentCategory;
         String treatmentProtocol;
         String estimatedDuration;
@@ -1011,7 +1040,7 @@ public class TreatmentService extends BaseHealthcareService {
                 json.append("\"indication\":\"").append(triageTokenInfo.getIndication()).append("\",");
             }
             
-            if (decision != null) {
+            if (decision != null && decision.appropriateForDirectTreatment) {
                 json.append("\"treatment_category\":\"").append(decision.treatmentCategory).append("\",");
                 json.append("\"protocol_used\":\"").append(decision.treatmentProtocol).append("\",");
             }
@@ -1030,7 +1059,13 @@ public class TreatmentService extends BaseHealthcareService {
             
             json.append("\"processing_place\":\"").append(processingPlace).append("\",");
             json.append("\"completion_time\":\"").append(completionTime).append("\",");
-            json.append("\"status\":\"TREATMENT_COMPLETE\"");
+            // A declined patient has not been treated, and the result says so.
+            if (execution == null) {
+                json.append("\"reason\":\"").append(decision == null ? "" : decision.redirectReason).append("\",");
+                json.append("\"status\":\"NOT_TREATED\"");
+            } else {
+                json.append("\"status\":\"TREATMENT_COMPLETE\"");
+            }
             
             json.append("}");
             return json.toString();
