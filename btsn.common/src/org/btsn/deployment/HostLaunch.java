@@ -9,11 +9,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
@@ -161,10 +163,19 @@ public final class HostLaunch {
         String first = plan.getProperty("hosts.first", "");
         long delay = Long.parseLong(a.getOrDefault("delay", "0"));
         if (!initialise && a.containsKey("receipts")) CollectionReceipts.clear(Path.of(a.get("receipts")));
+        // The first host's call deploys the process to every host: it finds the hosts that do not answer.
+        Set<String> silent = new TreeSet<>();
+        if (!initialise) hosts.sort(Comparator.comparing((String host) -> !host.equals(first)));
         for (String host : hosts) {
             String service = host + (initialise ? "_InitializationService" : "_CollectorService");
+            if (silent.contains(host)) continue;
             if (!initialise) System.out.println("Collecting from " + service + "...");
-            run(a, service, HostAdministration.sequence(host), !host.equals(first), initialise);
+            silent.addAll(run(a, service, HostAdministration.sequence(host), !host.equals(first), initialise));
+            if (host.equals(first))
+                for (String dead : silent) {
+                    System.out.println("No records from " + dead + ": " + SILENT + ". Collecting from the others.");
+                    if (a.containsKey("receipts")) CollectionReceipts.failed(Path.of(a.get("receipts")), dead + "_Place", SILENT);
+                }
             if (delay > 0) Thread.sleep(delay * 1000);
         }
         if (initialise) run(a, "Monitor_InitializationService", HostAdministration.monitorSequence(), true, true);
@@ -175,10 +186,10 @@ public final class HostLaunch {
         int token = Integer.parseInt(required(a, "workflow").trim());
         String versions = a.getOrDefault("versions", "").trim();
         if (versions.isEmpty()) versions = org.btsn.constants.VersionConstants.getVersionFromSequenceId(token);
-        List<String> missing = historyRequest(a, token, 1, split(versions), true, true);
+        List<String> missing = historyRequest(a, token, 1, split(versions), true, true, new ArrayList<>());
         if (!missing.isEmpty())
-            throw new IllegalStateException("No reply from " + String.join(", ", missing) + " within " + a.getOrDefault("limit", "60")
-                + " s: are those hosts running? The report above covers only the hosts that replied.");
+            throw new IllegalStateException("No reply from " + String.join(", ", missing)
+                + ": are those hosts running? The report above covers only the hosts that replied.");
     }
 
     /**
@@ -192,6 +203,8 @@ public final class HostLaunch {
         int batch = Integer.parseInt(a.getOrDefault("batch", "100").trim());
         if (batch < 1) throw new IllegalArgumentException("batch is at least 1: " + batch);
         int requested = 0, incomplete = 0, requests = 0;
+        Set<String> without = new TreeSet<>();
+        List<String> silent = new ArrayList<>();
         for (String item : split(required(a, "workflows"))) {
             String[] part = item.split(":");
             if (part.length != 2) throw new IllegalArgumentException("Expected version:count, for example v001:10: " + item);
@@ -200,7 +213,8 @@ public final class HostLaunch {
             for (int n = 0; n < total; n += batch) {
                 int count = Math.min(batch, total - n);
                 List<String> missing = historyRequest(a, base + n * org.btsn.constants.VersionConstants.TOKEN_INCREMENT,
-                    count, List.of(part[0]), deploy, false);
+                    count, List.of(part[0]), deploy, false, silent);
+                without.addAll(missing);
                 deploy = false;
                 requests++;
                 requested += count;
@@ -208,16 +222,17 @@ public final class HostLaunch {
             }
         }
         System.out.println("Requested " + requested + " workflow histories in " + requests + " requests"
-            + (incomplete == 0 ? "; every host replied to each." : "; " + incomplete + " without a reply from every host."));
+            + (incomplete == 0 ? "; every host replied to each." : "; " + incomplete + " without a reply from " + String.join(", ", without) + "."));
         if (incomplete > 0) throw new IllegalStateException(incomplete + " histories are incomplete: are all the hosts running?");
     }
 
     /**
      * Sends one history request (count consecutive workflows from token) to every host and waits for their replies.
-     * Returns the hosts that did not reply.
+     * Returns the hosts that did not reply. The request that deploys adds the hosts that do not answer at all to
+     * silent; those are not asked, nor waited for, by it or by later requests given the same list.
      */
     static List<String> historyRequest(Map<String, String> a, int token, int count, List<String> versions, boolean deploy,
-                                       boolean print) throws Exception {
+                                       boolean print, List<String> silent) throws Exception {
         Properties plan = load(Path.of(required(a, "plan")));
         List<String> hosts = split(plan.getProperty("hosts.list", ""));
         String first = plan.getProperty("hosts.first", "");
@@ -234,21 +249,32 @@ public final class HostLaunch {
         long limit = Long.parseLong(a.getOrDefault("limit", "60")) * 1000;
         System.out.println("Workflow history of " + request.name() + " (" + String.join(",", request.versions) + ") from "
             + String.join(", ", hosts) + "...");
-        for (String host : hosts) {
+        List<String> asked = new ArrayList<>(hosts);
+        asked.sort(Comparator.comparing((String host) -> !host.equals(first)));   // the first host's call deploys
+        for (String host : asked) {
+            if (silent.contains(host)) continue;
             List<String> command = new ArrayList<>(List.of(java(), "-cp", required(a, "classpath"), required(a, "generator"),
                 "-service", host + "_CollectorService", "-operation", required(a, "operation"), "-version", required(a, "version"),
                 "-process", required(a, "process"), "-queryVersion", String.join(",", request.versions),
                 "-workflow", Integer.toString(request.workflow), "-count", Integer.toString(request.count), "-sequenceId", Integer.toString(HostAdministration.sequence(host) + round * 100),
                 "-expire", Long.toString(limit)));
-            if (!deploy || !host.equals(first)) command.add("-skipDeploy");
+            Path unanswered = deploy && host.equals(first) ? Files.createTempFile("silent-hosts", ".txt") : null;
+            if (unanswered == null) command.add("-skipDeploy");
+            else { command.add("-silent"); command.add(unanswered.toString()); }
             ProcessBuilder builder = new ProcessBuilder(command).directory(new File(required(a, "dir")));
             if (print) builder.inheritIO(); else builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
             int exit = builder.start().waitFor();
             if (exit != 0) throw new IllegalStateException(host + " history request failed (exit " + exit + ")");
+            for (String dead : silentHosts(unanswered)) {
+                silent.add(dead);
+                System.out.println("No records from " + dead + ": " + SILENT + ". Asking the others.");
+            }
         }
+        List<String> expected = new ArrayList<>(hosts);
+        expected.removeAll(silent);
         long start = System.currentTimeMillis();
         List<String> replied = WorkflowHistory.replied(monitor, last);
-        while (!replied.containsAll(hosts) && System.currentTimeMillis() - start < limit) {
+        while (!replied.containsAll(expected) && System.currentTimeMillis() - start < limit) {
             Thread.sleep(200);
             replied = WorkflowHistory.replied(monitor, last);
         }
@@ -275,7 +301,10 @@ public final class HostLaunch {
         return next;
     }
 
-    private static void run(Map<String, String> a, String service, int sequence, boolean skipDeploy, boolean initialise) throws Exception {
+    private static final String SILENT = "its host is not answering";
+
+    /** Returns the hosts that did not answer, when this call deployed the collection process. */
+    private static List<String> run(Map<String, String> a, String service, int sequence, boolean skipDeploy, boolean initialise) throws Exception {
         List<String> command = new ArrayList<>(List.of(java(), "-cp", required(a, "classpath"), required(a, "generator"),
             "-service", service, "-operation", required(a, "operation"), "-version", required(a, "version"),
             "-process", required(a, "process")));
@@ -285,9 +314,21 @@ public final class HostLaunch {
         else if (a.containsKey("lifetime")) {
             command.add("-expire"); command.add(Long.toString(Long.parseLong(a.get("lifetime").trim()) * 1000));
         }
+        Path silent = initialise || skipDeploy ? null : Files.createTempFile("silent-hosts", ".txt");
         if (skipDeploy) command.add("-skipDeploy");
+        else if (silent != null) { command.add("-silent"); command.add(silent.toString()); }
         int exit = new ProcessBuilder(command).directory(new File(required(a, "dir"))).inheritIO().start().waitFor();
         if (exit != 0) throw new IllegalStateException(service + " " + (initialise ? "initialisation" : "collection") + " failed (exit " + exit + ")");
+        return silentHosts(silent);
+    }
+
+    /** The hosts (P4) of the services (P4_CollectorService) the deployment listed as not answering. */
+    private static List<String> silentHosts(Path file) throws IOException {
+        List<String> hosts = new ArrayList<>();
+        if (file == null) return hosts;
+        for (String service : Files.readAllLines(file)) if (!service.isBlank()) hosts.add(service.trim().replaceFirst("_.*$", ""));
+        Files.deleteIfExists(file);
+        return hosts;
     }
 
     /**
