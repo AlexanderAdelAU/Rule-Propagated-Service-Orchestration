@@ -55,10 +55,26 @@ public final class CollectionSettleCheck {
         check(failure.contains("collectors failed - P3: database locked") && !failure.contains("after 2 s"),
               "collector failure not reported: " + failure);
 
+        // A reply Monitor's host dropped (here P3's second version, expired) stops the run with the reason, without
+        // waiting for the limit. Another host's dropped token, or a history request's, is not P3's.
+        CollectionReceipts.clear(receipts);
+        storedNow(receipts, "P1_Place", "P2_Place");
+        CollectionReceipts.stored(receipts, "P3_Place", "v001", "only v001");
+        CollectionReceipts.dropped(receipts, HostAdministration.sequence("P3") + 100, "not a collection token");
+        CollectionReceipts.dropped(receipts, HostAdministration.sequence("P4"), "not one of this run's hosts");
+        check(CollectionReceipts.missing(receipts, List.of("P1", "P2", "P3"), List.of("v001", "v002")).equals(List.of("P3 (v002)")),
+              "another token's drop counted as P3's");
+        a.put("limit", "30");
+        CollectionReceipts.dropped(receipts, HostAdministration.sequence("P3") + 1, "expired: its lifetime ran out");
+        start = System.currentTimeMillis();
+        failure = failure(a);
+        check(failure.contains("P3: its reply reached Monitor but was not stored - expired") && !failure.contains("P1")
+              && System.currentTimeMillis() - start < 5000, "dropped reply not reported at once: " + failure);
+
         // Without receipts (Monitor on another machine, or an older call): only the quiet database is waited for.
         out = capture(Map.of("database", database.toString(), "quiet", "1", "limit", "5"));
         check(out.contains("Monitor has stored the collected records"), "quiet-only settle broken: " + out);
-        System.out.println("PASS: collection waits for every host's records for every version, ignores an earlier run's receipts, and names any host still missing at the limit or whose collector failed");
+        System.out.println("PASS: collection waits for every host's records for every version, ignores an earlier run's receipts, and names any host still missing at the limit or whose collector failed or whose reply was dropped");
     }
 
     private static void storedNow(Path receipts, String... places) throws Exception {
