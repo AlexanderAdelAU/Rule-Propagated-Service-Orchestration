@@ -31,9 +31,11 @@ import java.util.stream.Stream;
  *               and waits; stopping this process stops them.
  *   initialise  plan=... classpath=... dir=... generator=class operation=... version=v999 process=...
  *   collect     plan=... classpath=... dir=... generator=class operation=... version=v999 process=... queryVersion=v001 delay=3
- *               [receipts=dir]
+ *               [receipts=dir] [lifetime=300]
  *               Sends each host its administrative token (initialise also Monitor's), the first host's call deploying
  *               the process's rules. collect first clears Monitor's collection receipts (receipts=, when Monitor is local).
+ *               lifetime: seconds a collection token lives, from its request until Monitor takes its reply from the
+ *               queue. Give it settle's limit: a shorter one drops replies the launcher is still waiting for.
  *   drain       plan=hosts.properties runtime=dir monitor=dir quiet=5 expire1=120000 ... margin=5 [limit=N]
  *               Waits, after the last token is fired, until the workflows have finished: nothing written by this
  *               machine's hosts or Monitor for quiet seconds (every place visit and every hand-over to Monitor is
@@ -43,7 +45,7 @@ import java.util.stream.Stream;
  *   settle      database=dir quiet=6 limit=300 [receipts=dir plan=hosts.properties versions=v001,v002]
  *               Waits until Monitor has stored what every host's collector sent: a receipt for each host and version,
  *               then its database unchanged for quiet seconds. Fails, naming the hosts, if they are still missing at
- *               the limit or a collector reported an error. Without receipts=, only the quiet database is waited for.
+ *               the limit, a collector reported an error or a reply was dropped. Without receipts=, only the quiet database is waited for.
  */
 public final class HostLaunch {
     private HostLaunch() { }
@@ -166,6 +168,9 @@ public final class HostLaunch {
         if (!initialise) { command.add("-queryVersion"); command.add(required(a, "queryVersion")); }
         command.add("-sequenceId"); command.add(Integer.toString(sequence));
         if (initialise) { command.add("-tokens"); command.add("1"); }
+        else if (a.containsKey("lifetime")) {
+            command.add("-expire"); command.add(Long.toString(Long.parseLong(a.get("lifetime").trim()) * 1000));
+        }
         if (skipDeploy) command.add("-skipDeploy");
         int exit = new ProcessBuilder(command).directory(new File(required(a, "dir"))).inheritIO().start().waitFor();
         if (exit != 0) throw new IllegalStateException(service + " " + (initialise ? "initialisation" : "collection") + " failed (exit " + exit + ")");
@@ -236,7 +241,9 @@ public final class HostLaunch {
                 for (String host : hosts)
                     if (!reported.contains(host) && missing.stream().noneMatch(m -> m.startsWith(host + " "))) {
                         reported.add(host);
-                        System.out.println("Monitor has stored " + host + "'s records (" + (System.currentTimeMillis() - start) / 1000 + " s).");
+                        String failure = CollectionReceipts.failure(receipts, host);
+                        System.out.println((failure == null ? "Monitor has stored " + host + "'s records" : "No records from " + host + ": " + failure)
+                            + " (" + (System.currentTimeMillis() - start) / 1000 + " s).");
                     }
             }
             List<String> failures = CollectionReceipts.failures(receipts, hosts);
@@ -245,6 +252,7 @@ public final class HostLaunch {
                 if (!missing.isEmpty()) why.append(" after ").append(limit / 1000).append(" s: Monitor has not stored the records of ")
                     .append(String.join(", ", missing)).append(" (raise collection.limit.seconds for a large or slow run)");
                 if (!failures.isEmpty()) why.append(missing.isEmpty() ? ": " : "; ").append("collectors failed - ").append(String.join("; ", failures));
+                if (failures.stream().anyMatch(f -> f.contains("expired"))) why.append(" (a collection token lives collection.limit.seconds)");
                 throw new IllegalStateException(why.toString());
             }
             System.out.println("Monitor has stored every host's records (" + String.join(", ", hosts) + "; " + String.join(", ", versions)

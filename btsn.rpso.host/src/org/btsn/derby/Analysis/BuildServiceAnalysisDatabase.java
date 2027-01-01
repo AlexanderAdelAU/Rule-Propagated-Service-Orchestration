@@ -532,6 +532,8 @@ public class BuildServiceAnalysisDatabase {
 			+ ")";
 		manageTable(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, createConsolidatedTransitionFiringsSQL);
 		addColumnIfMissing(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		// The analysis looks up each token's events, once per fork and visit: without this, a whole-table read each time.
+		addIndexIfMissing(statement, "CONSOLIDATED_FIRINGS_TOKEN", CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 
 		// 6. CONSOLIDATED_TOKEN_PATHS - Aggregated token path data from all services
 		String createConsolidatedTokenPathsSQL = "CREATE TABLE " + CONSOLIDATED_TOKEN_PATHS_TABLE + " ("
@@ -628,6 +630,8 @@ public class BuildServiceAnalysisDatabase {
 		manageTable(statement, TRANSITION_FIRINGS_TABLE, createTransitionFiringsSQL);
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "arcValue", "VARCHAR(100)");
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		// Collection pairs each token's entry with its exit: without this it reads the whole table for every token.
+		addIndexIfMissing(statement, "TRANSITION_FIRINGS_TOKEN", TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 		
 		// 10. TOKEN_GENEALOGY table
 		// NOTE: Composite primary key (parentTokenId, childTokenId, forkTimestamp) allows
@@ -1620,6 +1624,15 @@ public class BuildServiceAnalysisDatabase {
 			logger.info("Added column " + column + " to " + tableName);
 		} catch (SQLException alreadyThere) {
 			// the column exists
+		}
+	}
+
+	private void addIndexIfMissing(Statement statement, String index, String tableName, String columns) throws SQLException {
+		try {
+			statement.execute("CREATE INDEX " + index + " ON " + tableName + " (" + columns + ")");
+			logger.info("Added index " + index + " to " + tableName);
+		} catch (SQLException e) {
+			if (!"X0Y32".equals(e.getSQLState())) throw e; // X0Y32: the index exists
 		}
 	}
 
