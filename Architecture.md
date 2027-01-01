@@ -369,16 +369,19 @@ each host: record a token in the host's own store when it is admitted, remove it
 handed to the Place or joined, and reload what remains on start-up. No central store is
 involved, and neither the model nor the token format changes.
 
-A workflow's status is obtained the same way performance data is collected. Each host records its
-own Nodes' events in its own database as they happen: arrivals, firings, the value on each
-outgoing arc, failures and expiries. After a run, a generated collector process
+A workflow's history is obtained the same way performance data is collected. Each host records
+its own Nodes' events in its own database as they happen: arrivals, firings, the value on each
+outgoing arc, service calls, failures and expiries. After a run, a generated collector process
 (`common/Collectors/Hosts_Collector`, run under v999) sends a token to each host's collector
-service, which returns that host's records to the Monitor. The planned status process uses the
-same pattern during a run, narrowed to one workflow: a token asks each host for that workflow's
-records, and the Monitor assembles its complete status. That status covers where the workflow
-is now, which steps completed and what they decided, any failure or expiry, and any
-compensation launched for it and what it undid. Status is read-only: it reports and never
-routes. No central store holds workflow state; each host keeps its own, and a token gathers it.
+service, which returns that host's records to the Monitor. The history process
+(`common/Collectors/Workflow_History`) uses the same pattern for one workflow, during a run or
+after it: a token asks each host's collector (`collectWorkflowHistory`) for its records about
+that workflow and its fork children, and the Monitor (`writeWorkflowHistory`) assembles them in
+time order, with how each token ended. A compensation workflow launched by a signal shares its
+source's offset in another version (v001 1000800, v002 2000800) and is included by naming its
+version: `ant -f <launcher> history -Dhistory.workflow=1000800 -Dhistory.versions=v001,v002`.
+History is read-only: it reports and never routes. No central store holds workflow state; each
+host keeps its own, and a token gathers it.
 
 ## A token on the wire
 

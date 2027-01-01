@@ -36,6 +36,13 @@ import java.util.stream.Stream;
  *               the process's rules. collect first clears Monitor's collection receipts (receipts=, when Monitor is local).
  *               lifetime: seconds a collection token lives, from its request until Monitor takes its reply from the
  *               queue. Give it settle's limit: a shorter one drops replies the launcher is still waiting for.
+ *   history     plan=... classpath=... dir=... generator=class operation=collectWorkflowHistory version=v999 process=...
+ *               workflow=1000800 versions=v001[,v002] monitor=dir [limit=60]
+ *               Asks every host for the records it holds about one workflow (and its fork children) in the named
+ *               versions, waits until Monitor has every host's reply, and prints the workflow's history. Read-only.
+ *   history-audit  as history, with workflows=v001:10[,v002:10] in place of workflow= and versions=, and batch=100
+ *               The history of every workflow named, each with its own version, asked batch workflows per request;
+ *               the process is deployed once.
  *   drain       plan=hosts.properties runtime=dir monitor=dir quiet=5 expire1=120000 ... margin=5 [limit=N]
  *               Waits, after the last token is fired, until the workflows have finished: nothing written by this
  *               machine's hosts or Monitor for quiet seconds (every place visit and every hand-over to Monitor is
@@ -63,6 +70,8 @@ public final class HostLaunch {
             case "start": start(a); break;
             case "initialise": administer(a, true); break;
             case "collect": administer(a, false); break;
+            case "history": history(a); break;
+            case "history-audit": historyAudit(a); break;
             case "drain": drain(a); break;
             case "settle": settle(a); break;
             default: throw new IllegalArgumentException("Unknown command: " + args[0]);
@@ -159,6 +168,111 @@ public final class HostLaunch {
             if (delay > 0) Thread.sleep(delay * 1000);
         }
         if (initialise) run(a, "Monitor_InitializationService", HostAdministration.monitorSequence(), true, true);
+    }
+
+    /** One workflow's history: each host's records about it, gathered by a token and assembled by Monitor. */
+    static void history(Map<String, String> a) throws Exception {
+        int token = Integer.parseInt(required(a, "workflow").trim());
+        String versions = a.getOrDefault("versions", "").trim();
+        if (versions.isEmpty()) versions = org.btsn.constants.VersionConstants.getVersionFromSequenceId(token);
+        List<String> missing = historyRequest(a, token, 1, split(versions), true, true);
+        if (!missing.isEmpty())
+            throw new IllegalStateException("No reply from " + String.join(", ", missing) + " within " + a.getOrDefault("limit", "60")
+                + " s: are those hosts running? The report above covers only the hosts that replied.");
+    }
+
+    /**
+     * Every workflow of a run, one history each (workflows=v001:10,v002:10 - the first 10 workflows of each version,
+     * each requested with its own version only), asked batch=100 consecutive workflows per request. The process is
+     * deployed once. Compare the histories with Monitor's collected records afterwards, once the hosts are stopped
+     * (WorkflowHistoryAudit).
+     */
+    static void historyAudit(Map<String, String> a) throws Exception {
+        boolean deploy = true;
+        int batch = Integer.parseInt(a.getOrDefault("batch", "100").trim());
+        if (batch < 1) throw new IllegalArgumentException("batch is at least 1: " + batch);
+        int requested = 0, incomplete = 0, requests = 0;
+        for (String item : split(required(a, "workflows"))) {
+            String[] part = item.split(":");
+            if (part.length != 2) throw new IllegalArgumentException("Expected version:count, for example v001:10: " + item);
+            int base = org.btsn.constants.VersionConstants.getWorkflowBase(part[0]);
+            int total = Integer.parseInt(part[1]);
+            for (int n = 0; n < total; n += batch) {
+                int count = Math.min(batch, total - n);
+                List<String> missing = historyRequest(a, base + n * org.btsn.constants.VersionConstants.TOKEN_INCREMENT,
+                    count, List.of(part[0]), deploy, false);
+                deploy = false;
+                requests++;
+                requested += count;
+                if (!missing.isEmpty()) incomplete += count;
+            }
+        }
+        System.out.println("Requested " + requested + " workflow histories in " + requests + " requests"
+            + (incomplete == 0 ? "; every host replied to each." : "; " + incomplete + " without a reply from every host."));
+        if (incomplete > 0) throw new IllegalStateException(incomplete + " histories are incomplete: are all the hosts running?");
+    }
+
+    /**
+     * Sends one history request (count consecutive workflows from token) to every host and waits for their replies.
+     * Returns the hosts that did not reply.
+     */
+    static List<String> historyRequest(Map<String, String> a, int token, int count, List<String> versions, boolean deploy,
+                                       boolean print) throws Exception {
+        Properties plan = load(Path.of(required(a, "plan")));
+        List<String> hosts = split(plan.getProperty("hosts.list", ""));
+        String first = plan.getProperty("hosts.first", "");
+        WorkflowHistory.Request request = WorkflowHistory.parse(WorkflowHistory.token(token, count, versions));
+        if (request == null) throw new IllegalArgumentException("Versions are named v001, v002, ...: " + versions);
+        Path monitor = Path.of(required(a, "monitor"));
+        for (String workflow : request.workflows()) WorkflowHistory.clear(monitor, workflow);
+        // Monitor files a run's reply workflow by workflow, so the last one shows the host's reply is complete.
+        String last = request.workflows().get(request.count - 1);
+        // Each request takes a fresh token number in each host's administrative block, so a host never mistakes it
+        // for an earlier request (or for the run's collection, which uses the block's first number).
+        int round = nextRound(monitor);
+        // A request's token lives as long as its reply is waited for: one that expired sooner would drop the reply.
+        long limit = Long.parseLong(a.getOrDefault("limit", "60")) * 1000;
+        System.out.println("Workflow history of " + request.name() + " (" + String.join(",", request.versions) + ") from "
+            + String.join(", ", hosts) + "...");
+        for (String host : hosts) {
+            List<String> command = new ArrayList<>(List.of(java(), "-cp", required(a, "classpath"), required(a, "generator"),
+                "-service", host + "_CollectorService", "-operation", required(a, "operation"), "-version", required(a, "version"),
+                "-process", required(a, "process"), "-queryVersion", String.join(",", request.versions),
+                "-workflow", Integer.toString(request.workflow), "-count", Integer.toString(request.count), "-sequenceId", Integer.toString(HostAdministration.sequence(host) + round * 100),
+                "-expire", Long.toString(limit)));
+            if (!deploy || !host.equals(first)) command.add("-skipDeploy");
+            ProcessBuilder builder = new ProcessBuilder(command).directory(new File(required(a, "dir")));
+            if (print) builder.inheritIO(); else builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            int exit = builder.start().waitFor();
+            if (exit != 0) throw new IllegalStateException(host + " history request failed (exit " + exit + ")");
+        }
+        long start = System.currentTimeMillis();
+        List<String> replied = WorkflowHistory.replied(monitor, last);
+        while (!replied.containsAll(hosts) && System.currentTimeMillis() - start < limit) {
+            Thread.sleep(200);
+            replied = WorkflowHistory.replied(monitor, last);
+        }
+        Path report = monitor.resolve(WorkflowHistory.FOLDER).resolve(last + ".txt");
+        List<String> missing = new ArrayList<>(hosts);
+        missing.removeAll(replied);
+        if (print) {
+            // From the replies themselves: Monitor may still be rebuilding its report with the last one.
+            Path replies = monitor.resolve(WorkflowHistory.FOLDER).resolve(last);
+            if (Files.isDirectory(replies)) System.out.println("\n" + WorkflowHistory.report(replies));
+            System.out.println("Report: " + report.toAbsolutePath());
+        }
+        return missing;
+    }
+
+    /** 1 to 99, one more than the last history request's (kept in Monitor's WorkflowHistory folder). */
+    static int nextRound(Path monitor) throws IOException {
+        Path counter = monitor.resolve(WorkflowHistory.FOLDER).resolve("requests.count");
+        Files.createDirectories(counter.getParent());
+        int last = 0;
+        try { last = Integer.parseInt(Files.readString(counter).trim()); } catch (IOException | NumberFormatException none) { }
+        int next = last % 99 + 1;
+        Files.writeString(counter, Integer.toString(next));
+        return next;
     }
 
     private static void run(Map<String, String> a, String service, int sequence, boolean skipDeploy, boolean initialise) throws Exception {

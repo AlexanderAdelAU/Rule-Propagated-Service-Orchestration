@@ -86,6 +86,12 @@
         <build-launcher-master version="v999"/>
         <property name="launcher.runtime.prepared" value="true"/>
     </target>
+    <!-- Each workflow history requested by history-audit, against Monitor's collected records (stop the hosts first). -->
+    <target name="history-audit-compare" description="Check the requested workflow histories against Monitor's collected records (hosts stopped)">
+        <java classname="org.btsn.derby.Analysis.WorkflowHistoryAudit" fork="true" failonerror="true" dir="${monitor.project.dir}">
+            <classpath refid="monitor.classpath"/><arg file="${monitor.project.dir}"/><arg value="${ant.project.name}"/>
+        </java>
+    </target>
     <target name="analyse" description="Analyse the usual Monitor database">
         <java classname="org.btsn.derby.Analysis.PetriNetAnalyzer" fork="true" failonerror="true" maxmemory="128m" dir="${monitor.project.dir}">
             <classpath refid="monitor.classpath"/><arg value="--all"/>

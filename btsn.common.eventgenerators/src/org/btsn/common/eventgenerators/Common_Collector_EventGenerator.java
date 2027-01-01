@@ -46,6 +46,8 @@ public class Common_Collector_EventGenerator {
     private static String ruleBaseVersion = null;
     private static String processName = null;
     private static String queryVersion = null;  // Comma-separated versions to collect
+    private static Integer historyWorkflow = null;  // -workflow N: ask for this workflow's history instead of all records
+    private static int historyCount = 1;            // -count N: and the N-1 workflows after it, in one request
     private static int sequenceID = -1;
     // Collection requests expire this long after they are issued; each host collects every
     // requested version in turn before replying, so slow hosts need a generous deadline.
@@ -109,7 +111,17 @@ public class Common_Collector_EventGenerator {
         // STEP 3: Process collection events for single or multiple versions
         System.out.println("=== Processing Collection Events ===");
 
-        if (queryVersion.contains(",")) {
+        if (historyWorkflow != null) {
+            // One request for one workflow's history (or a run of them): every named version travels in the one token.
+            java.util.List<String> versions = new java.util.ArrayList<>();
+            for (String v : queryVersion.split(",")) if (!v.trim().isEmpty()) versions.add(v.trim());
+            String simpleToken = org.btsn.deployment.WorkflowHistory.token(historyWorkflow, historyCount, versions);
+            String historyToken = json.encodeKeyValue("token", simpleToken);
+            System.out.println("History request: " + simpleToken);
+            String xmlPayload = buildServicePayload(targetServiceName, serviceOperation,
+                resolvedServiceChannel, resolvedServicePort, historyToken);
+            fireEvent(xmlPayload, resolvedServiceChannel, resolvedServicePort, sequenceID, timeToExpire);
+        } else if (queryVersion.contains(",")) {
             // Multiple versions requested
             String[] versions = queryVersion.split(",");
             System.out.println("=== Collecting Multiple Versions: " + Arrays.toString(versions) + " ===");
@@ -174,7 +186,7 @@ public class Common_Collector_EventGenerator {
         System.out.println("Target Service: " + targetServiceName + " (" + resolvedServiceChannel + ":" + resolvedServicePort + ")");
         System.out.println("Operation: " + serviceOperation);
         System.out.println("Versions collected: " + queryVersion);
-        System.out.println("Data will route to: MonitorService.writeCollectorData");
+        System.out.println("Data will route to: MonitorService." + (historyWorkflow != null ? "writeWorkflowHistory" : "writeCollectorData"));
         System.out.println("=================================================");
         
         if (exitOnCompletion) {
@@ -241,6 +253,12 @@ public class Common_Collector_EventGenerator {
                     break;
                 case "-skipDeploy":
                     skipDeployment = true;
+                    break;
+                case "-workflow":
+                    if (i + 1 < args.length) historyWorkflow = Integer.valueOf(args[++i]);
+                    break;
+                case "-count":
+                    if (i + 1 < args.length) historyCount = Integer.parseInt(args[++i]);
                     break;
                 case "-process":
                     if (i + 1 < args.length) processName = args[++i];
