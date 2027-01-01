@@ -532,6 +532,8 @@ public class BuildServiceAnalysisDatabase {
 			+ ")";
 		manageTable(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, createConsolidatedTransitionFiringsSQL);
 		addColumnIfMissing(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		// The analysis looks up each token's events, once per fork and visit: without this, a whole-table read each time.
+		addIndexIfMissing(statement, "CONSOLIDATED_FIRINGS_TOKEN", CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 
 		// 6. CONSOLIDATED_TOKEN_PATHS - Aggregated token path data from all services
 		String createConsolidatedTokenPathsSQL = "CREATE TABLE " + CONSOLIDATED_TOKEN_PATHS_TABLE + " ("
