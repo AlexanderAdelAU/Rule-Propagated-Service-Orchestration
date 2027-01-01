@@ -13,3 +13,9 @@
 	<Ind>token</Ind>
 	<Ind>token</Ind>
 </Atom>
+<Atom>
+	<Rel>canonicalBinding</Rel>
+	<Ind>writeWorkflowHistory</Ind>
+	<Ind>token</Ind>
+	<Ind>token</Ind>
+</Atom>

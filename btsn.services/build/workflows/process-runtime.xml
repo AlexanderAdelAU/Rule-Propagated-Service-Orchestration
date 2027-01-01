@@ -332,6 +332,27 @@
         </parallel>
     </target>
 
+    <!-- One workflow's history, from a second window while the run's hosts are up (during the run or after it):
+         ant -f <launcher> history -Dhistory.workflow=1000800 [-Dhistory.versions=v001,v002]
+         A token asks every host for its records about that workflow and its fork children; Monitor assembles them in
+         WorkflowHistory/<workflow>.txt. Read-only, and no setup is repeated: run it only after the run has started. -->
+    <property name="history.versions" value=""/>
+    <property name="history.limit.seconds" value="60"/>
+    <target name="history" description="Print one workflow's history from the running hosts (-Dhistory.workflow=N)">
+        <fail unless="history.workflow" message="Name the workflow: -Dhistory.workflow=1000800 (any of its token numbers)"/>
+        <fail message="Start the run first: ${hosts.plan.file} does not exist yet.">
+            <condition><not><available file="${hosts.plan.file}"/></not></condition>
+        </fail>
+        <property file="${hosts.plan.file}"/>
+        <host-launch command="history">
+            <arg value="plan=${hosts.plan.file}"/><arg value="classpath=${toString:generator.classpath}"/><arg value="dir=${generator.project.dir}"/>
+            <arg value="generator=${collector.event.generator.class}"/><arg value="operation=collectWorkflowHistory"/>
+            <arg value="version=${collector.version}"/><arg value="process=common/Collectors/Workflow_History"/>
+            <arg value="workflow=${history.workflow}"/><arg value="versions=${history.versions}"/>
+            <arg value="monitor=${monitor.project.dir}"/><arg value="limit=${history.limit.seconds}"/>
+        </host-launch>
+    </target>
+
     <!-- One self-contained package per machine for the hosts that run on other machines: <launcher>_<nodes>, for example
          P1_P2_P3_P4_ForkRebalance_Workflow_LiveChange_P3P6 for P3 and P6 on 192.168.1.90. -->
     <property name="host.packages" value="remote"/>
@@ -362,6 +383,7 @@
         <echo message="-Dworkflow.completion.seconds=N  collect after N s at the latest, before the lifetimes run out"/>
         <echo message="-Drun.timeout.ms=MS      stop the hosts after this long in any case (default ${run.timeout.ms})"/>
         <echo message="-Dcollection.limit.seconds=N  how long Monitor may take to store every host's records (default ${collection.limit.seconds})"/>
+        <echo message="ant history -Dhistory.workflow=N [-Dhistory.versions=v001,v002]  one workflow's history from the running hosts"/>
         <echo message="Default: SingleHost runs every orchestration host locally (127.0.0.1)"/>
         <echo message="-Dhost.address=A.B.C.D  optional single-host override for a custom local address"/>
         <echo message="-Dp1.mode=local|remote   start or skip a host, e.g. -Dp7.mode=remote (default auto)"/>

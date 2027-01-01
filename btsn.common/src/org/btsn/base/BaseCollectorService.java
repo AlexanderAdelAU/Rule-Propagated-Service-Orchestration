@@ -96,6 +96,75 @@ public abstract class BaseCollectorService {
     // =============================================================================
 
     /**
+     * The records this host holds about one workflow, for its history (token: history_1000800_v001,v002).
+     * Returns every transition event and every service call of the workflow's tokens (the workflow and its fork
+     * children) in each named version. Read-only: nothing about the workflow is changed.
+     */
+    public String collectWorkflowHistory(String token) {
+        JSONObject reply = new JSONObject();
+        String host = placeName.endsWith("_Place") ? placeName.substring(0, placeName.length() - "_Place".length()) : placeName;
+        reply.put("host", host);
+        reply.put("reportingService", getCollectorName());
+        reply.put("collectionTime", System.currentTimeMillis());
+        org.btsn.deployment.WorkflowHistory.Request request = org.btsn.deployment.WorkflowHistory.parse(token);
+        if (request == null) {
+            reply.put("workflow", "unknown");
+            reply.put("versions", "");
+            reply.put("error", "not a history request: " + token);
+            return reply.toJSONString();
+        }
+        reply.put("workflow", request.name());
+        reply.put("versions", String.join(",", request.versions));
+        JSONArray events = new JSONArray(), calls = new JSONArray();
+        String eventsSql = "SELECT timestamp, transitionId, transitionType, tokenId, fromPlace, toPlace, eventType, arcValue, "
+            + "detail, bufferSize, ruleVersion FROM " + TRANSITION_FIRINGS_TABLE
+            + " WHERE tokenId >= ? AND tokenId < ? ORDER BY timestamp";
+        String callsSql = "SELECT sequenceID, serviceName, operation, arrivalTime, invocationTime, publishTime FROM "
+            + SERVICE_MEASUREMENTS_TABLE + " WHERE sequenceID >= ? AND sequenceID < ? ORDER BY arrivalTime";
+        try (Connection conn = getConnection()) {
+            for (String version : request.versions) {
+                try (PreparedStatement ps = conn.prepareStatement(eventsSql)) {
+                    ps.setLong(1, request.workflowIn(version));
+                    ps.setLong(2, request.endIn(version));
+                    try (ResultSet rs = ps.executeQuery()) { while (rs.next()) events.add(row(rs)); }
+                }
+                try (PreparedStatement ps = conn.prepareStatement(callsSql)) {
+                    ps.setLong(1, request.workflowIn(version));
+                    ps.setLong(2, request.endIn(version));
+                    try (ResultSet rs = ps.executeQuery()) { while (rs.next()) calls.add(row(rs)); }
+                }
+            }
+        } catch (SQLException e) {
+            reply.put("error", e.getMessage());
+        }
+        reply.put("events", events);
+        reply.put("calls", calls);
+        System.out.println(getCollectorName() + ": history of workflow " + request.name() + " - "
+            + events.size() + " events, " + calls.size() + " service calls");
+        return reply.toJSONString();
+    }
+
+    /** One result row as JSON: column label to value (as text, empty for null). */
+    private static JSONObject row(ResultSet rs) throws SQLException {
+        JSONObject o = new JSONObject();
+        for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) {
+            String value = rs.getString(i);
+            o.put(rs.getMetaData().getColumnLabel(i).toLowerCase().equals("sequenceid") ? "sequenceID"
+                : camel(rs.getMetaData().getColumnLabel(i)), value == null ? "" : value);
+        }
+        return o;
+    }
+
+    /** Derby reports column labels in capitals: TRANSITIONID -> transitionId, as the history expects. */
+    private static String camel(String label) {
+        for (String name : new String[] {"timestamp", "transitionId", "transitionType", "tokenId", "fromPlace", "toPlace",
+                "eventType", "arcValue", "detail", "bufferSize", "ruleVersion", "serviceName", "operation", "arrivalTime",
+                "invocationTime", "publishTime"})
+            if (name.equalsIgnoreCase(label)) return name;
+        return label;
+    }
+
+    /**
      * Collect ALL Performance Data (timing + marking)
      * Returns JSON with both data types
      * Supports multiple versions: workflow_100000_v001,v002,v003

@@ -34,6 +34,14 @@
     <Ind>3003</Ind>
 </Atom>
 
+<Atom>
+    <Rel>activeService</Rel>
+    <Ind>MonitorService</Ind>
+    <Ind>writeWorkflowHistory</Ind>
+    <Ind>ip0</Ind>
+    <Ind>3005</Ind>
+</Atom>
+
 <!-- ================================================================ -->
 <!-- MONITOR INITIALIZATION                                           -->
 <!-- ================================================================ -->

@@ -20,7 +20,7 @@
             <pathelement location="${ant.home}/lib/ant.jar"/>
             <pathelement location="${ant.home}/lib/ant-launcher.jar"/>
         </path>
-        <javac srcdir="tests" destdir="${target.dir}/launcher-check/classes" includes="LauncherRuntimeCheck.java,SharedInfrastructureCheck.java,ServiceSeparationCheck.java,AdminWorkflowCheck.java,PlaceContractCheck.java"
+        <javac srcdir="tests" destdir="${target.dir}/launcher-check/classes" includes="LauncherRuntimeCheck.java,SharedInfrastructureCheck.java,ServiceSeparationCheck.java,AdminWorkflowCheck.java,PlaceContractCheck.java,WorkflowHistoryCheck.java"
                release="${java.release}" includeantruntime="false" encoding="UTF-8">
             <classpath refid="launcher.check.classpath"/>
         </javac>
@@ -36,6 +36,10 @@
         </java>
         <java classname="SharedInfrastructureCheck" fork="true" failonerror="true">
             <classpath refid="launcher.check.classpath"/><arg file=".."/>
+        </java>
+        <!-- A workflow's history: requests, the generated history process and the report Monitor assembles. -->
+        <java classname="WorkflowHistoryCheck" fork="true" failonerror="true">
+            <classpath refid="launcher.check.classpath"/>
         </java>
         <java classname="LauncherRuntimeCheck" fork="true" failonerror="true" maxmemory="256m">
             <classpath refid="launcher.check.classpath"/><arg file=".."/>

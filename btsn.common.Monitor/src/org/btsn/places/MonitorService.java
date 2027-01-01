@@ -118,6 +118,26 @@ public class MonitorService extends BaseStochasticPetriNetPlace {
 	// import org.json.simple.parser.JSONParser;
 
 	/**
+	 * Stores one host's records about a workflow and rebuilds that workflow's history report
+	 * (WorkflowHistory/WORKFLOW.txt). The records come from the host collector's collectWorkflowHistory.
+	 * Read-only for the workflow: nothing here routes or changes it.
+	 */
+	public String writeWorkflowHistory(String jsonData) {
+		JSONObject response = new JSONObject();
+		try {
+			java.nio.file.Path report = org.btsn.deployment.WorkflowHistory.store(java.nio.file.Path.of(""), jsonData);
+			System.out.println("MonitorService: workflow history updated: " + report.toAbsolutePath());
+			response.put("status", "success");
+			response.put("report", report.toString());
+		} catch (Exception e) {
+			System.err.println("MonitorService: could not store workflow history: " + e.getMessage());
+			response.put("status", "error");
+			response.put("message", String.valueOf(e.getMessage()));
+		}
+		return response.toJSONString();
+	}
+
+	/**
 	 * Unified collector data writer - handles combined performance + Petri Net data
 	 * Unpacks the JSON and stores each data type appropriately
 	 * 
