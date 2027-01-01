@@ -8,12 +8,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.btsn.constants.VersionConstants;
+
 /**
  * Proof that Monitor has stored what a host's collector sent.
  *
  * A run's collection asks every host's collector for its records, once for each rule version collected
  * (query.version: v001, or v001,v002 ...). Each reply names its place and version, and Monitor writes a receipt
- * (P3_Place.v001) once it has stored that reply; a collector that reported an error leaves P3_Place.failed instead.
+ * (P3_Place.v001) once it has stored that reply; a collector that reported an error leaves P3_Place.failed instead,
+ * and a reply Monitor's host dropped (its token expired, say) leaves 999030000.dropped, named by the token.
  * The launcher clears the receipts before it sends the requests, and the collection is finished when there is a
  * receipt for every host and version: a slow collector cannot be mistaken for a finished one.
  */
@@ -21,6 +24,7 @@ public final class CollectionReceipts {
     /** The folder, in Monitor's working directory, that holds the receipts. */
     public static final String FOLDER = "CollectionReceipts";
     private static final String FAILED = "failed";
+    private static final String DROPPED = "dropped";
 
     private CollectionReceipts() { }
 
@@ -42,15 +46,21 @@ public final class CollectionReceipts {
         write(folder, place + "." + FAILED, reason);
     }
 
+    /** Monitor's host dropped a reply before Monitor could store it: its token, and why. */
+    public static void dropped(Path folder, int token, String reason) throws IOException {
+        write(folder, token + "." + DROPPED, reason);
+    }
+
     /**
      * The hosts (P1, P3, ...) whose replies Monitor has not yet stored, each with the versions still missing,
-     * e.g. "P3 (v002)". A host whose collector reported an error counts as answered: see failures.
+     * e.g. "P3 (v002)". A host whose collector reported an error, or whose reply was dropped, counts as answered:
+     * see failures.
      */
-    public static List<String> missing(Path folder, List<String> hosts, List<String> versions) {
+    public static List<String> missing(Path folder, List<String> hosts, List<String> versions) throws IOException {
         List<String> missing = new ArrayList<>();
         for (String host : hosts) {
             String place = place(host);
-            if (Files.exists(folder.resolve(place + "." + FAILED))) continue;
+            if (failure(folder, host) != null) continue;
             List<String> versionsMissing = new ArrayList<>();
             for (String version : versions)
                 if (!Files.exists(folder.resolve(place + "." + version))) versionsMissing.add(version);
@@ -59,14 +69,33 @@ public final class CollectionReceipts {
         return missing;
     }
 
-    /** The hosts whose collector reported an error, each with its reason. */
+    /** The hosts whose collector reported an error or whose reply was dropped, each with its reason. */
     public static List<String> failures(Path folder, List<String> hosts) throws IOException {
         List<String> failures = new ArrayList<>();
         for (String host : hosts) {
-            Path file = folder.resolve(place(host) + "." + FAILED);
-            if (Files.exists(file)) failures.add(host + ": " + Files.readString(file, StandardCharsets.UTF_8).trim());
+            String reason = failure(folder, host);
+            if (reason != null) failures.add(host + ": " + reason);
         }
         return failures;
+    }
+
+    /** Why a host's records will not come, or null: its collector reported an error, or its reply was dropped. */
+    static String failure(Path folder, String host) throws IOException {
+        Path failed = folder.resolve(place(host) + "." + FAILED);
+        if (Files.exists(failed)) return Files.readString(failed, StandardCharsets.UTF_8).trim();
+        if (!HostAdministration.isHost(host) || !Files.isDirectory(folder)) return null;
+        // A host's replies carry its administrative token, numbered on from it when several versions are collected.
+        int first = HostAdministration.sequence(host);
+        try (Stream<Path> files = Files.list(folder)) {
+            for (Path file : (Iterable<Path>) files.sorted()::iterator) {
+                String name = file.getFileName().toString();
+                if (!name.matches("\\d+\\." + DROPPED)) continue;
+                int token = Integer.parseInt(name.substring(0, name.indexOf('.')));
+                if (token >= first && token < first + VersionConstants.TOKEN_INCREMENT)
+                    return "its reply reached Monitor but was not stored - " + Files.readString(file, StandardCharsets.UTF_8).trim();
+            }
+        }
+        return null;
     }
 
     /** P3 -> P3_Place (the place a host's collector reports). */

@@ -296,7 +296,10 @@ class ServiceThread implements Runnable {
 					// the build version's rules (and so its buffer) may already be in the host's rule folder.
 					thread.setQueueOwner(myServiceName, myOperationName);
 					QueueCapacity.installFromRuleFolder(myServiceName, myOperationName, ServiceLoader.getBuildVersion());
-					thread.setDropHandler((tokenId, place, reason) -> instrumentTokenFailed(tokenId, place, reason));
+					thread.setDropHandler((tokenId, place, reason) -> {
+						instrumentTokenFailed(tokenId, place, reason);
+						reportDroppedCollection(tokenId, reason);
+					});
 					thread.setTokenNumberListener(new EventReactor.TokenNumberListener() {
 						public Map<Integer, String> waitingAtJoins() {
 							Map<Integer, String> all = new HashMap<>();
@@ -3755,6 +3758,17 @@ class ServiceThread implements Runnable {
 	void instrumentTokenFailed(Integer tokenId, String place, String reason) {
 		if (petriNetHelper == null || tokenId == null) return;
 		petriNetHelper.recordTokenFailed(tokenId, place, reason);
+	}
+
+	/** A host's collected records dropped here never reach Monitor: leave the launcher a receipt that says why. */
+	private void reportDroppedCollection(int tokenId, String reason) {
+		if (!"MonitorService".equals(myServiceName) || !"writeCollectorData".equals(myOperationName)) return;
+		try {
+			org.btsn.deployment.CollectionReceipts.dropped(
+				java.nio.file.Path.of(org.btsn.deployment.CollectionReceipts.FOLDER), tokenId, reason);
+		} catch (java.io.IOException e) {
+			logger.error("Could not report the dropped collection reply " + tokenId + ": " + e.getMessage());
+		}
 	}
 
 	void instrumentTokenRenamed(int oldId, int newId, String place) {
