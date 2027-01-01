@@ -579,6 +579,17 @@ public class PetriNetAnalyzer {
      * Queue/service timing comes from SERVICECONTRIBUTION.
      * Join synchronization is measured separately from place residence.
      */
+    /** "       workflows: 1000400, 1000800": the workflows whose tokens failed at a place for a reason. */
+    private static String failedNumbers(CanonicalWorkflowAnalysis canonical, String place, String reason) {
+        StringBuilder line = new StringBuilder("       workflows: ");
+        String separator = "";
+        for (int root : canonical.failureRoots.get(place).get(reason)) {
+            line.append(separator).append(root);
+            separator = ", ";
+        }
+        return line.append("\n").toString();
+    }
+
     /** Calls that failed at each place (FAILED events), whatever the reason. */
     private static Map<String, Integer> failedCalls(CanonicalWorkflowAnalysis canonical) {
         Map<String, Integer> failed = new TreeMap<>();
@@ -2411,6 +2422,8 @@ public class PetriNetAnalyzer {
                     String reason = hasDetail ? rs.getString("detail") : null;
                     if (reason == null || reason.isEmpty()) reason = "see the host's log";
                     analysis.failures.computeIfAbsent(place == null ? "?" : place, k -> new TreeMap<>()).merge(reason, 1, Integer::sum);
+                    analysis.failureRoots.computeIfAbsent(place == null ? "?" : place, k -> new TreeMap<>())
+                        .computeIfAbsent(reason, k -> new java.util.TreeSet<>()).add(root);
                     // A workflow dropped as it arrived at its first place (its queue full, or its lifetime run out) was
                     // generated, though no place recorded it: count it as generated, and failed.
                     if (!analysis.instances.containsKey(root) && tokenId == root && tokenId % TOKEN_INCREMENT == 0) {
@@ -2570,7 +2583,8 @@ public class PetriNetAnalyzer {
                 for (Map.Entry<String, Integer> reason : place.getValue().entrySet())
                     if (!reason.getKey().startsWith("expired"))
                         report.append("     ").append(reason.getValue()).append(" failed at ").append(names.describe(workflowBase, place.getKey()))
-                              .append(": ").append(reason.getKey()).append("\n");
+                              .append(": ").append(reason.getKey()).append("\n")
+                              .append(failedNumbers(canonical, place.getKey(), reason.getKey()));
         try (Connection conn = getConnection()) {
             Map<String, List<long[]>> intervals = placeIntervals(conn, workflowBase);
             List<String> places = new ArrayList<>(intervals.keySet());
@@ -2658,7 +2672,8 @@ public class PetriNetAnalyzer {
             for (Map.Entry<String, Map<String, Integer>> place : canonical.failures.entrySet())
                 for (Map.Entry<String, Integer> reason : place.getValue().entrySet())
                     report.append("     ").append(reason.getValue()).append(" failed at ")
-                          .append(names.describe(workflowBase, place.getKey())).append(": ").append(reason.getKey()).append("\n");
+                          .append(names.describe(workflowBase, place.getKey())).append(": ").append(reason.getKey()).append("\n")
+                          .append(failedNumbers(canonical, place.getKey(), reason.getKey()));
         }
         if (!canonical.renamedTokens.isEmpty()) {
             report.append("   Duplicate numbers renamed: ").append(canonical.renamedTokens.size())
@@ -3225,6 +3240,8 @@ public class PetriNetAnalyzer {
         public int failedWorkflows;
         /** place -> reason -> tokens that failed there for that reason */
         public Map<String, Map<String, Integer>> failures = new TreeMap<>();
+        /** place -> reason -> the workflows those tokens belong to, to look each one up by its number */
+        public Map<String, Map<String, Set<Integer>>> failureRoots = new TreeMap<>();
         public Map<String, Integer> infrastructureEvents = new TreeMap<>();
         /** Duplicate numbers renamed at a place ("02 -> 04 at P3_Place"), and repeat deliveries discarded. */
         public List<String> renamedTokens = new ArrayList<>();
