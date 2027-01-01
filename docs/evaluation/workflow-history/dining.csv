@@ -1,0 +1,2 @@
+run,workflow,versions,hosts_replied,collected_events,history_events,missing_events,collected_calls,history_calls,missing_calls,extra_events,extra_kinds
+Dining_Philosophers_BuildAndRun,1000000,v001,5,3029,3034,0,377,377,0,5,FORK_CONSUMED at T_out_Pn_Place=5

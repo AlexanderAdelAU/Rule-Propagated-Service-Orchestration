@@ -1,0 +1,41 @@
+run,workflow,versions,hosts_replied,collected_events,history_events,missing_events,collected_calls,history_calls,missing_calls,extra_events,extra_kinds
+Stroke_Code_With_Emergency_Department,1000000,v001,12,31,32,0,8,8,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000100,v001,12,28,29,0,7,7,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000200,v001,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,1000300,v001,12,25,26,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000400,v001,12,28,29,0,7,7,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000500,v001,12,28,29,0,7,7,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000600,v001,12,25,26,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000700,v001,12,31,32,0,8,8,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,1000800,v001,12,10,10,0,3,3,0,0,
+Stroke_Code_With_Emergency_Department,1000900,v001,12,28,29,0,7,7,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,2000000,v002,12,0,0,0,0,0,0,0,
+Stroke_Code_With_Emergency_Department,2000100,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,2000200,v002,12,0,0,0,0,0,0,0,
+Stroke_Code_With_Emergency_Department,2000300,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,2000400,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,2000500,v002,12,0,0,0,0,0,0,0,
+Stroke_Code_With_Emergency_Department,2000600,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,2000700,v002,12,0,0,0,0,0,0,0,
+Stroke_Code_With_Emergency_Department,2000800,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,2000900,v002,12,4,4,0,1,1,0,0,
+Stroke_Code_With_Emergency_Department,3000000,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000100,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000200,v003,12,7,7,0,2,2,0,0,
+Stroke_Code_With_Emergency_Department,3000300,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000400,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000500,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000600,v003,12,7,7,0,2,2,0,0,
+Stroke_Code_With_Emergency_Department,3000700,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000800,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3000900,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001000,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001100,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001200,v003,12,7,7,0,2,2,0,0,
+Stroke_Code_With_Emergency_Department,3001300,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001400,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001500,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001600,v003,12,7,7,0,2,2,0,0,
+Stroke_Code_With_Emergency_Department,3001700,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001800,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1
+Stroke_Code_With_Emergency_Department,3001900,v003,12,29,30,0,6,6,0,1,FORK_CONSUMED at T_out_Pn_Place=1

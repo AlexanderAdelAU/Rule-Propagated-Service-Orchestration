@@ -54,7 +54,7 @@
     <text x="758" y="254" font-size="12.5" fill="#e9edf3">call must appear in the workflow's</text>
     <text x="758" y="272" font-size="12.5" fill="#e9edf3">history</text>
     <rect x="740" y="298" width="230" height="58" rx="10" fill="#f5f2eb" stroke="#d9d3c6"/>
-    <text x="855" y="322" font-size="13.5" font-weight="600" text-anchor="middle">199 workflows · 4,813 events</text>
+    <text x="855" y="322" font-size="13.5" font-weight="600" text-anchor="middle">199 workflows · 4,658 events</text>
     <text x="855" y="343" font-size="13.5" font-weight="600" fill="#c2521f" text-anchor="middle">0 missing</text>
   </g>
 </svg>
