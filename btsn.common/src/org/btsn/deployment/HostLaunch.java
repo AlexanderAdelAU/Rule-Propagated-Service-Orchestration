@@ -228,20 +228,23 @@ public final class HostLaunch {
         // Each request takes a fresh token number in each host's administrative block, so a host never mistakes it
         // for an earlier request (or for the run's collection, which uses the block's first number).
         int round = nextRound(monitor);
+        // A request's token lives as long as its reply is waited for: one that expired sooner would drop the reply.
+        long limit = Long.parseLong(a.getOrDefault("limit", "60")) * 1000;
         System.out.println("Workflow history of " + request.name() + " (" + String.join(",", request.versions) + ") from "
             + String.join(", ", hosts) + "...");
         for (String host : hosts) {
             List<String> command = new ArrayList<>(List.of(java(), "-cp", required(a, "classpath"), required(a, "generator"),
                 "-service", host + "_CollectorService", "-operation", required(a, "operation"), "-version", required(a, "version"),
                 "-process", required(a, "process"), "-queryVersion", String.join(",", request.versions),
-                "-workflow", Integer.toString(request.workflow), "-count", Integer.toString(request.count), "-sequenceId", Integer.toString(HostAdministration.sequence(host) + round * 100)));
+                "-workflow", Integer.toString(request.workflow), "-count", Integer.toString(request.count), "-sequenceId", Integer.toString(HostAdministration.sequence(host) + round * 100),
+                "-expire", Long.toString(limit)));
             if (!deploy || !host.equals(first)) command.add("-skipDeploy");
             ProcessBuilder builder = new ProcessBuilder(command).directory(new File(required(a, "dir")));
             if (print) builder.inheritIO(); else builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
             int exit = builder.start().waitFor();
             if (exit != 0) throw new IllegalStateException(host + " history request failed (exit " + exit + ")");
         }
-        long limit = Long.parseLong(a.getOrDefault("limit", "60")) * 1000, start = System.currentTimeMillis();
+        long start = System.currentTimeMillis();
         List<String> replied = WorkflowHistory.replied(monitor, last);
         while (!replied.containsAll(hosts) && System.currentTimeMillis() - start < limit) {
             Thread.sleep(200);
