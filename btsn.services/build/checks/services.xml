@@ -97,6 +97,7 @@
             <include name="org/btsn/utils/OOjdrewConcurrencyTest.java"/>
             <include name="org/btsn/deployment/HostDrainCheck.java"/>
             <include name="org/btsn/deployment/CollectionSettleCheck.java"/>
+            <include name="org/btsn/deployment/DeadHostCheck.java"/>
             <include name="org/btsn/handlers/ForkNumberingCheck.java"/>
             <include name="org/btsn/handlers/DuplicateNumberCheck.java"/>
             <include name="org/btsn/handlers/HostRuntimeCheck.java"/>
@@ -134,6 +135,13 @@
         </java>
         <!-- Collection ends when Monitor has stored every host's records, not merely when its database is quiet. -->
         <java classname="org.btsn.deployment.CollectionSettleCheck" fork="true" failonerror="true">
+            <classpath>
+                <pathelement location="${target.dir}/host-check/classes"/>
+                <path refid="host.check.dependencies"/>
+            </classpath>
+        </java>
+        <!-- A host that does not answer is named, and the others' records are still collected. -->
+        <java classname="org.btsn.deployment.DeadHostCheck" fork="true" failonerror="true">
             <classpath>
                 <pathelement location="${target.dir}/host-check/classes"/>
                 <path refid="host.check.dependencies"/>

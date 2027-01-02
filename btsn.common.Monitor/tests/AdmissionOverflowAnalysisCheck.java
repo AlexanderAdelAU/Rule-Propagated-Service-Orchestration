@@ -22,8 +22,28 @@ public class AdmissionOverflowAnalysisCheck {
             ordinaryChain(c, analyzer);
             lostInOrdinaryChain(c, analyzer);
             olderCaptureWithoutArrivals(c, analyzer);
+            hostNotCollected(analyzer);
         }
         System.out.println("AdmissionOverflowAnalysisCheck: all checks passed");
+    }
+
+    /** Without one host's records the report says so at its head, and does not call the result OK. */
+    private static void hostNotCollected(PetriNetAnalyzer analyzer) throws Exception {
+        java.nio.file.Path receipts = java.nio.file.Path.of(org.btsn.deployment.CollectionReceipts.FOLDER);
+        String complete = null;
+        int base = 0;
+        for (int b = 1000000; b <= 9000000 && complete == null; b += 1000000) {
+            String report = analyzer.generateWorkflowReport(b);
+            if (report.contains("Structural result:         [OK]")) { complete = report; base = b; }
+        }
+        if (complete == null) throw new AssertionError("no fixture with an OK result");
+        if (complete.contains("INCOMPLETE COLLECTION")) throw new AssertionError("a complete collection reported as incomplete");
+        org.btsn.deployment.CollectionReceipts.notCollected(receipts, java.util.List.of("P4: its host is not answering"));
+        String report = analyzer.generateWorkflowReport(base);
+        contains(report, "INCOMPLETE COLLECTION: this report has no records from\n   P4: its host is not answering\n");
+        contains(report, "Structural result:         [INCOMPLETE]");
+        org.btsn.deployment.CollectionReceipts.clear(receipts);
+        if (!analyzer.generateWorkflowReport(base).equals(complete)) throw new AssertionError("a new collection did not clear the notice");
     }
 
     private static void reasons() {

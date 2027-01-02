@@ -2601,7 +2601,8 @@ public class PetriNetAnalyzer {
         }
         report.append("   Observed join sites:        ").append(canonical.successfulJoins).append("\n");
         report.append("   Join-family violations:    ").append(canonical.joinFamilyViolations).append("\n");
-        report.append("   Structural result:         ").append(canonical.joinFamilyViolations == 0 && other == 0 ? "[OK]" : "[CHECK]").append("\n\n");
+        report.append("   Structural result:         ").append(canonical.joinFamilyViolations != 0 || other != 0 ? "[CHECK]"
+                  : notCollected().isEmpty() ? "[OK]" : "[INCOMPLETE]").append("\n\n");
     }
 
     /** "[OK] BOUNDED: peak queue 3 of capacity 3": the capacity is the one the place recorded when it refused. */
@@ -2653,6 +2654,17 @@ public class PetriNetAnalyzer {
         report.append("\n");
     }
 
+    /** The hosts whose records the last collection ended without, each with the reason (the launcher left the list). */
+    private static List<String> notCollected() {
+        try {
+            return org.btsn.deployment.CollectionReceipts.notCollected(
+                java.nio.file.Path.of(org.btsn.deployment.CollectionReceipts.FOLDER));
+        } catch (java.io.IOException e) {
+            logger.warn("Could not read which hosts were not collected: " + e.getMessage());
+            return List.of();
+        }
+    }
+
     public String generateWorkflowReport(int workflowBase) {
         ServiceDisplayNames names = getServiceDisplayNames();
         StringBuilder report = new StringBuilder();
@@ -2660,6 +2672,12 @@ public class PetriNetAnalyzer {
         
         report.append("=== PETRI NET ANALYSIS REPORT ===\n");
         report.append("Workflow Base: ").append(workflowBase).append("\n\n");
+        List<String> notCollected = notCollected();
+        if (!notCollected.isEmpty()) {
+            report.append("INCOMPLETE COLLECTION: this report has no records from\n");
+            for (String host : notCollected) report.append("   ").append(host).append("\n");
+            report.append("What those hosts did is unknown, not zero: a token sent to one shows below as never arriving.\n\n");
+        }
         
         boolean closedNet = isClosedNet(workflowBase);
         if (closedNet) appendClosedNetSummary(report, workflowBase, canonical, names);
@@ -2710,7 +2728,8 @@ public class PetriNetAnalyzer {
                               canonical.joinFamilyViolations == 0 &&
                               canonical.lostRoots.isEmpty();
         report.append("   Structural result:         ")
-              .append(canonical.generatedWorkflows == 0 ? "[UNAVAILABLE: no GENERATED provenance]" : (canonicalOk ? "[OK]" : "[CHECK]"))
+              .append(canonical.generatedWorkflows == 0 ? "[UNAVAILABLE: no GENERATED provenance]"
+                  : !canonicalOk ? "[CHECK]" : notCollected.isEmpty() ? "[OK]" : "[INCOMPLETE]")
               .append("\n\n");
         
         if (canonical.generatedWorkflows == 0) {

@@ -17,6 +17,7 @@ import org.btsn.constants.VersionConstants;
  * (query.version: v001, or v001,v002 ...). Each reply names its place and version, and Monitor writes a receipt
  * (P3_Place.v001) once it has stored that reply; a collector that reported an error leaves P3_Place.failed instead,
  * and a reply Monitor's host dropped (its token expired, say) leaves 999030000.dropped, named by the token.
+ * A collection that ends without every host's records leaves one more file, naming those hosts for the analysis.
  * The launcher clears the receipts before it sends the requests, and the collection is finished when there is a
  * receipt for every host and version: a slow collector cannot be mistaken for a finished one.
  */
@@ -25,6 +26,7 @@ public final class CollectionReceipts {
     public static final String FOLDER = "CollectionReceipts";
     private static final String FAILED = "failed";
     private static final String DROPPED = "dropped";
+    private static final String NOT_COLLECTED = "not-collected.txt";
 
     private CollectionReceipts() { }
 
@@ -96,6 +98,19 @@ public final class CollectionReceipts {
             }
         }
         return null;
+    }
+
+    /** The collection ended without these hosts' records, one "P4: why" each: the analysis says so. */
+    public static void notCollected(Path folder, List<String> hosts) throws IOException {
+        write(folder, NOT_COLLECTED, String.join("\n", hosts));
+    }
+
+    /** The hosts the last collection ended without, one "P4: why" each; empty when it was complete. */
+    public static List<String> notCollected(Path folder) throws IOException {
+        Path file = folder.resolve(NOT_COLLECTED);
+        if (!Files.exists(file)) return List.of();
+        return Files.readAllLines(file, StandardCharsets.UTF_8).stream().filter(line -> !line.isBlank())
+            .collect(java.util.stream.Collectors.toList());
     }
 
     /** P3 -> P3_Place (the place a host's collector reports). */

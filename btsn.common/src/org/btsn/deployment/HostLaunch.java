@@ -403,6 +403,9 @@ public final class HostLaunch {
             }
             List<String> failures = CollectionReceipts.failures(receipts, hosts);
             if (!missing.isEmpty() || !failures.isEmpty()) {
+                List<String> without = new ArrayList<>(failures);
+                for (String host : missing) without.add(host + ": Monitor had not stored its records after " + limit / 1000 + " s");
+                CollectionReceipts.notCollected(receipts, without);
                 StringBuilder why = new StringBuilder("COLLECTION INCOMPLETE");
                 if (!missing.isEmpty()) why.append(" after ").append(limit / 1000).append(" s: Monitor has not stored the records of ")
                     .append(String.join(", ", missing)).append(" (raise collection.limit.seconds for a large or slow run)");
