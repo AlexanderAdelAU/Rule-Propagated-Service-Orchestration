@@ -6,6 +6,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.Arrays;
+import java.util.List;
 
 import org.btsn.constants.VersionConstants;
 import org.btsn.json.jsonLibrary;
@@ -55,6 +56,7 @@ public class Common_Collector_EventGenerator {
     private static String status = "active";
     
     private static boolean skipDeployment = false;
+    private static String silentFile = null;        // -silent file: deploy to the hosts that answer, list the others here
     private static boolean exitOnCompletion = true;
 
     public static void main(String[] args) throws Exception {
@@ -97,7 +99,10 @@ public class Common_Collector_EventGenerator {
         if (!skipDeployment) {
             System.out.println("=== Deploying Process Rules ===");
             RuleDeployer ruleDeployer = new RuleDeployer(processName, ruleBaseVersion);
+            List<String> silent = new java.util.ArrayList<>();
+            if (silentFile != null) ruleDeployer.passOverSilentServices(silent);
             ruleDeployer.deploy();
+            if (silentFile != null) java.nio.file.Files.write(java.nio.file.Path.of(silentFile), silent);
             if (!RuleDeployer.deployed) {
                 System.err.println("WARNING: Could not deploy process: " + processName);
             }
@@ -250,6 +255,9 @@ public class Common_Collector_EventGenerator {
                         System.err.println("ERROR: -expire requires a value in milliseconds");
                         return false;
                     }
+                    break;
+                case "-silent":
+                    if (i + 1 < args.length) silentFile = args[++i];
                     break;
                 case "-skipDeploy":
                     skipDeployment = true;

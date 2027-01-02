@@ -48,6 +48,8 @@ public final class CollectionSettleCheck {
         String failure = failure(a);
         check(failure.startsWith("COLLECTION INCOMPLETE after 2 s") && failure.contains("P3 (v002)") && !failure.contains("P1"),
               "missing host not named: " + failure);
+        check(CollectionReceipts.notCollected(receipts).equals(List.of("P3 (v002): Monitor had not stored its records after 2 s")),
+              "the analysis is not told which host is missing: " + CollectionReceipts.notCollected(receipts));
 
         // A collector that reported an error counts as answered, and the run stops with its reason.
         CollectionReceipts.failed(receipts, "P3_Place", "database locked");

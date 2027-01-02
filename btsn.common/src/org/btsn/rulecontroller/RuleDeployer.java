@@ -157,6 +157,8 @@ public class RuleDeployer {
 
 	// Deployment status tracking (for EventGenerators)
 	public static boolean deployed = false;
+	/** When not null, a service whose host does not answer is listed here and passed over; otherwise it stops the deployment. */
+	private List<String> silentServices;
 	public static int deployedProcessesCount = 0;
 	private static final ConcurrentHashMap<String, java.util.TreeSet<Integer>> ruleArrivalRateMapByVersion = new ConcurrentHashMap<>();
 
@@ -211,6 +213,14 @@ public class RuleDeployer {
 			return node + "_Place";
 		}
 		return node;
+	}
+
+	/**
+	 * Administrative processes only (collection, workflow history): deploy to the hosts that answer and list those that
+	 * do not, so one dead host does not keep the others' records out of reach. Monitor must answer.
+	 */
+	public void passOverSilentServices(List<String> silent) {
+		this.silentServices = silent;
 	}
 
 	public RuleDeployer(String processName, String buildVersion) {
@@ -2642,6 +2652,10 @@ public class RuleDeployer {
 			boolean commitmentConfirmed = sendAndWaitForCommitment(payloadContent, ruleTarget.service,
 					ruleTarget.operation, serviceOperationPairCount);
 			if (!commitmentConfirmed) {
+				if (silentServices != null && !"MonitorService".equals(ruleTarget.service)) {
+					if (!silentServices.contains(ruleTarget.service)) silentServices.add(ruleTarget.service);
+					return;
+				}
 				throw new RuleDeployerException(String.format("No commitment received for service: %s:%s",
 						sourceService.service, sourceService.operation));
 			}
