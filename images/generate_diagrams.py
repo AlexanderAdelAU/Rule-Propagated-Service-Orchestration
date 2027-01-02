@@ -8,6 +8,7 @@ models named in images/README.md. Render and inspect after changing this file.
 from pathlib import Path
 from html import escape
 import json
+import re
 
 ROOT = Path(__file__).resolve().parent
 INK = '#1b2b40'
@@ -490,7 +491,7 @@ GLANCE_THEMES = {
 GLANCE_DESC = ('RPSO at a glance, as a hierarchy. RPSO, Rule-Propagated Service Orchestration: Petri-net process models, '
     'executed across distributed hosts with no central engine. Three branches. Process design: the process editor, deploy, which chooses each '
     'place\'s host, and build, which makes the rules and a launcher. Runtime orchestration: the Node, an input transition, a '
-    'place and an output transition, executed by an RPSO host, one per host, with no central engine; with BPMN-style '
+    'place and an output transition, executed by whichever RPSO host it is deployed to, with no central engine; with BPMN-style '
     'control, several versions with priority, changes on the fly, and everything a process. Analysis and insights: '
     'execution records, timings and queue waits, and replay of a recorded run, not a simulation. Below the runtime, '
     'service integration at the places: Java classes inside their host, REST in any language, existing services '
@@ -556,7 +557,7 @@ def glance(name, t):
             leaf(x, y, title, sub, colour, col_w)
     col_bottom = 262 + 3 * (LEAF_H + 10) - 10
 
-    # Runtime: the Node, one per host, no central engine, and what it supports.
+    # Runtime: the Node, on any host, no central engine, and what it supports.
     x0 = cx['run']
     line(f'M {x0} 244 L {x0} 258')
     bw = 380
@@ -570,7 +571,7 @@ def glance(name, t):
     text(x0, 325, 'Place', 16, bold=True)
     for xa, xb in [(x0 - 76, x0 - 30), (x0 + 30, x0 + 74)]:
         out.append(f'<path d="M {xa} 319 L {xb} 319" stroke="{t["ink"]}" stroke-width="1.6" marker-end="url(#g-arrow)"/>')
-    for i, s in enumerate(['one Node per host · no central engine', 'tokens travel directly from host to host']):
+    for i, s in enumerate(['any Node on any host · no central engine', 'tokens travel directly from host to host']):
         assert width_of(s, 16, True) < bw - 20, s
         text(x0, 368 + i * 22, s, 16, t['run'], bold=True)
     chips = [['BPMN-style control', 'Versions & priority'], ['Changes on the fly', 'Everything a process']]
@@ -680,4 +681,22 @@ def first_use(name, t):
 for name, theme in GLANCE_THEMES.items():
     glance(name, theme)
     first_use(name.replace('rpso-at-a-glance', 'rpso-first-use'), theme)
-print('Generated thirteen editable SVG diagrams.')
+
+
+def node_pattern():
+    """The README's copies of the front page's Node diagram, light and dark, taken from index.html so they stay the same."""
+    svg = re.search(r'<svg viewBox="0 0 900 320".*?</svg>', (ROOT.parent / 'index.html').read_text(encoding='utf-8'), re.S).group(0)
+    svg = re.sub(r'<svg [^>]*>', '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="320" viewBox="0 0 900 320" '
+                 'role="img" aria-labelledby="np-t np-d">', svg, count=1).replace('IBM Plex Sans, system-ui, sans-serif', 'Arial, Helvetica, sans-serif')
+    for name, colours in {
+        'rpso-node.svg': dict(ink='#182238', muted='#3e4759', accent='#c2521f', card='#ffffff', line='#b9b2a3'),
+        'rpso-node-dark.svg': dict(ink='#e9edf3', muted='#c5cdd9', accent='#f08a4b', card='#161d28', line='#3a4558'),
+    }.items():
+        text = svg.replace('<g font-family', f'<rect width="100%" height="100%" fill="{colours["card"]}"/>\n      <g font-family', 1)
+        for key, value in colours.items():
+            text = text.replace(f'var(--{key})', value)
+        (ROOT / name).write_text(text + '\n', encoding='utf-8')
+
+
+node_pattern()
+print('Generated fifteen editable SVG diagrams.')

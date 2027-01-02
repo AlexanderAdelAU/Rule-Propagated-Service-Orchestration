@@ -10,10 +10,20 @@ RPSO is an orchestration infrastructure. You draw a process, and generic hosts c
 
 **Hosts and Nodes**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/rpso-node-dark.svg">
+  <img src="images/rpso-node.svg" alt="One Node, as it runs. Inside an RPSO host, tokens arrive at T_in from earlier Nodes; T_in admits and queues them. The Place calls its service: a Java method inside the RPSO host, or a REST endpoint on a Service Host that has no RPSO software. T_out decides where the token goes next and sends it to one or several next Nodes' hosts.">
+</picture>
+
+*One Node, as it runs. T_in can take tokens from several Nodes, T_out can send to one or several next Nodes, and the Place calls either kind of service, unchanged.*
+
 - **Node**: a logical step of the process, T_in → Place → T_out. Its behaviour comes from the model and is installed on a host as rules and bindings. It is not a program.
-- **RPSO host** (the *orchestration host* of [Architecture.md](Architecture.md#terms); *host* for short): the generic orchestration runtime, running on a physical or virtual machine independently of any particular process. Every host runs the same software, with no process-specific code, and receives only its own Nodes' rules, never the whole process.
+- **Host target** (`P1`, `P2`, …): where a Node is deployed. The infrastructure definition gives each target its address and ports.
+- **RPSO host** (the *orchestration host* of [Architecture.md](Architecture.md#terms); *host* for short): the program that runs as a host target. It is the generic orchestration runtime, running on a physical or virtual machine independently of any particular process. Every host runs the same software, with no process-specific code, and receives only its own Nodes' rules, never the whole process.
 - **Place Service**: the existing business service a Place calls, a REST endpoint or a Java method. It stays unchanged and needs no knowledge of RPSO or the process. A Java method runs inside the RPSO host. A REST service runs on its own **Service Host**, anywhere, which needs no RPSO software at all.
 - **Machine**: any computer. One machine can run several RPSO hosts (the tutorials run six on one), and one host can run Nodes from several processes and versions.
+
+How the model, its deployment and the running hosts fit together is drawn in [Architecture.md](Architecture.md#terms).
 
 <a id="how-rpso-compares"></a>**How RPSO compares**
 
