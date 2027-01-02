@@ -1,0 +1,42 @@
+{
+  "definitionType": "ServiceDeployment",
+  "catalog": "BusinessServiceDefinitions/inventory/Inventory.json",
+  "capabilities": [
+    {
+      "node": "P1",
+      "service": "RemoteInventoryService",
+      "instance": "Inventory",
+      "operation": "reserve",
+      "returnAttribute": "inventoryResults",
+      "portSlot": 0,
+      "arguments": [
+        {
+          "name": "token",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "invocationAdapter": "rest",
+      "endpoint": "https://rule-propagated-service-orchestrati.vercel.app/api/inventory/reserve"
+    },
+    {
+      "node": "P2",
+      "service": "RemoteSupplierService",
+      "instance": "Supplier",
+      "operation": "restock",
+      "returnAttribute": "token",
+      "portSlot": 0,
+      "arguments": [
+        {
+          "name": "inventoryResults",
+          "type": "String",
+          "value": "String",
+          "required": false
+        }
+      ],
+      "invocationAdapter": "rest",
+      "endpoint": "https://rule-propagated-service-orchestrati.vercel.app/api/supplier/restock"
+    }
+  ]
+}
