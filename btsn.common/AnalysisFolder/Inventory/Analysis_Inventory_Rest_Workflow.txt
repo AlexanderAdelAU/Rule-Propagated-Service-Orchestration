@@ -1,0 +1,411 @@
+Buildfile: btsn.petrinet.ProjectLoader/Inventory_Rest_Workflow_BuildAndRun.xml
+
+analyse:
+ INFO [main] (?:?) - Derby Embedded Driver registered successfully.
+ INFO [main] (?:?) - Found 1 distinct workflowBases: [1000000]
+Analyzing ALL 1 workflow bases: [1000000]
+
+================================================================================
+WORKFLOW BASE: 1000000 (v001)
+================================================================================
+ INFO [main] (?:?) - Canonical reconstruction: generated=20, completed=20, monitorAck=0, forks=0, joins=0, orphanChildren=0
+ INFO [main] (?:?) - Fork/Join analysis: 0 forks, 0 joined fork families
+ INFO [main] (?:?) - Place ENTER/EXIT pairing check: all ENTER events paired
+ INFO [main] (?:?) - Place P1_Place statistics: 23 paired logical visits, avg=135.0ms
+ INFO [main] (?:?) - Place P2_Place statistics: 7 paired logical visits, avg=352.0ms
+ INFO [main] (?:?) - Capacity verification for P1_Place: [OK] BOUNDED: peak queue 1, capacity never reached (no refusal recorded)
+ INFO [main] (?:?) - Capacity verification for P2_Place: [OK] BOUNDED: peak queue 1, capacity never reached (no refusal recorded)
+ INFO [main] (?:?) - Retrieved 30 logical place paths for workflowBase=1000000
+=== PETRI NET ANALYSIS REPORT ===
+Workflow Base: 1000000
+
+1. CANONICAL WORKFLOW RECONSTRUCTION
+   Generated workflows:       20
+   Completed workflows:       20
+   Monitor handoffs:          0
+   Monitor acknowledgements:  0
+   Business terminations:     20
+   Fork families:             0
+   Fork children:             0
+   Observed join sites:        0
+   Orphan fork children:      0
+   Unassigned place visits:   0
+   Join-family violations:    0
+   Roots without business termination: 0
+   Structural result:         [OK]
+
+2. LOGICAL PLACE EXECUTIONS
+   RemoteInventoryService (P1_Place): 23 executions
+   RemoteSupplierService (P2_Place): 7 executions
+
+3. FORK/JOIN DETAIL
+   Forks detected (legacy cross-check): 0
+   Joined fork families (legacy cross-check): 0
+
+4. INSTRUMENTATION CONSISTENCY
+   Unpaired place ENTER events: 0
+
+5. PLACE RESIDENCE SAMPLES
+   Service/place: RemoteInventoryService (P1_Place)
+     Logical executions: 23
+     Paired timing samples: 23
+     Avg residence: 135.0ms
+     Min/Max: 75/940ms
+   Service/place: RemoteSupplierService (P2_Place)
+     Logical executions: 7
+     Paired timing samples: 7
+     Avg residence: 352.0ms
+     Min/Max: 83/919ms
+
+6. CAPACITY VERIFICATION
+   RemoteInventoryService (P1_Place): [OK] BOUNDED: peak queue 1, capacity never reached (no refusal recorded)
+   RemoteSupplierService (P2_Place): [OK] BOUNDED: peak queue 1, capacity never reached (no refusal recorded)
+
+7. DATA QUALITY
+   Reconstructed place paths: 30
+   [OK] All paired residence times are non-negative
+   NOTE: temporal distributions and canonical throughput are reported in Stage 2.
+
+=== END REPORT ===
+
+ INFO [main] (?:?) - Generated workflow report for workflowBase=1000000
+ INFO [main] (?:?) - GENEALOGY: Found 20 tokens for workflow 1000000
+ INFO [main] (?:?) - GENEALOGY: 20 root tokens, 0 forked tokens, 0 max generation depth
+
+=== TOKEN GENEALOGY REPORT ===
+Workflow Base: 1000000
+Total Tokens: 20
+Root Tokens: 20
+Forked Tokens: 0
+Max Generation Depth: 0
+Total Families: 20
+
+--- Generation Distribution ---
+Generation 0: 20 tokens
+
+--- Family Trees ---
+
+Family rooted at 1000300:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001100:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001900:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000200:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001000:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001800:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000100:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000900:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001700:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000000:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000800:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001600:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000700:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001500:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000600:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001400:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000500:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001300:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1000400:
+  Total members: 1
+  Direct descendants: 0
+
+Family rooted at 1001200:
+  Total members: 1
+  Direct descendants: 0
+ INFO [main] (?:?) - Canonical reconstruction: generated=20, completed=20, monitorAck=0, forks=0, joins=0, orphanChildren=0
+ INFO [main] (?:?) - Retrieved 30 logical place paths for workflowBase=1000000
+ INFO [main] (?:?) - Place correlation: 30 matched, 0 unmatched out of 30
+
+=== STAGE 2 TEMPORAL ANALYSIS ===
+Workflow Base: 1000000
+
+1. END-TO-END WORKFLOW LATENCY
+   Canonical completed workflows: 20
+   Timed completion samples:      20
+   Latency: n=20, avg=320.2ms, p50=123ms, p95=1000ms, min/max=85/1214ms
+   Observation window: 19091ms
+   Completion throughput: 1.048 workflows/sec
+
+2. WORKLOAD GENERATION
+   Root inter-arrival: n=19, avg=999.5ms, p50=1000ms, p95=1001ms, min/max=991/1001ms
+
+3. PLACE RESIDENCE DISTRIBUTIONS
+   RemoteInventoryService (P1_Place): n=23, avg=135.9ms, p50=98ms, p95=169ms, min/max=75/940ms
+   RemoteSupplierService (P2_Place): n=7, avg=352.4ms, p50=401ms, p95=919ms, min/max=83/919ms
+
+4. SERVICE EXECUTION TIMING
+   Service: RemoteInventoryService
+     Orchestration place: P1_Place
+     Queue: n=23, avg=37.0ms, p50=28ms, p95=72ms, min/max=12/254ms
+     Service: n=23, avg=114.2ms, p50=79ms, p95=203ms, min/max=70/698ms
+     Total: n=23, avg=151.2ms, p50=106ms, p95=247ms, min/max=83/952ms
+   Service: RemoteSupplierService
+     Orchestration place: P2_Place
+     Queue: n=7, avg=55.4ms, p50=31ms, p95=224ms, min/max=16/224ms
+     Service: n=7, avg=320.6ms, p50=401ms, p95=706ms, min/max=72/706ms
+     Total: n=7, avg=376.0ms, p50=417ms, p95=930ms, min/max=89/930ms
+   Unmatched service timing samples: 0
+   Service timing/place-count mismatches: 0
+
+5. JOIN SYNCHRONIZATION
+   No completed joins observed
+
+6. TEMPORAL DATA QUALITY
+   Negative/invalid timing samples: 0
+   Clock offsets between places' hosts (a token cannot arrive before it was sent):
+     clock(P2_Place) - clock(P1_Place) between -13 and 15 ms (7 hops P1_Place->P2_Place, 3 back)
+   Temporal result: [OK]
+
+=== END STAGE 2 REPORT ===
+
+
+=== TOKEN PATHS ===
+ INFO [main] (?:?) - Retrieved 30 logical place paths for workflowBase=1000000
+Token 1000000 at RemoteInventoryService (P1_Place): residence=940ms
+Token 1000100 at RemoteInventoryService (P1_Place): residence=127ms
+Token 1000100 at RemoteSupplierService (P2_Place): residence=919ms
+Token 1000200 at RemoteInventoryService (P1_Place): residence=169ms
+Token 1000300 at RemoteInventoryService (P1_Place): residence=102ms
+Token 1000400 at RemoteInventoryService (P1_Place): residence=120ms
+Token 1000500 at RemoteInventoryService (P1_Place): residence=98ms
+Token 1000600 at RemoteInventoryService (P1_Place): residence=108ms
+Token 1000700 at RemoteInventoryService (P1_Place): residence=97ms
+Token 1000800 at RemoteInventoryService (P1_Place): residence=103ms
+Token 1000800 at RemoteSupplierService (P2_Place): residence=442ms
+Token 1000800 at RemoteInventoryService (P1_Place): residence=96ms
+Token 1000900 at RemoteInventoryService (P1_Place): residence=98ms
+Token 1000900 at RemoteSupplierService (P2_Place): residence=112ms
+Token 1001000 at RemoteInventoryService (P1_Place): residence=98ms
+Token 1001100 at RemoteInventoryService (P1_Place): residence=89ms
+Token 1001200 at RemoteInventoryService (P1_Place): residence=91ms
+Token 1001300 at RemoteInventoryService (P1_Place): residence=91ms
+Token 1001300 at RemoteSupplierService (P2_Place): residence=418ms
+Token 1001300 at RemoteInventoryService (P1_Place): residence=83ms
+Token 1001400 at RemoteInventoryService (P1_Place): residence=86ms
+Token 1001400 at RemoteSupplierService (P2_Place): residence=83ms
+Token 1001500 at RemoteInventoryService (P1_Place): residence=91ms
+Token 1001600 at RemoteInventoryService (P1_Place): residence=100ms
+Token 1001600 at RemoteSupplierService (P2_Place): residence=401ms
+Token 1001600 at RemoteInventoryService (P1_Place): residence=98ms
+Token 1001700 at RemoteInventoryService (P1_Place): residence=75ms
+Token 1001700 at RemoteSupplierService (P2_Place): residence=92ms
+Token 1001800 at RemoteInventoryService (P1_Place): residence=78ms
+Token 1001900 at RemoteInventoryService (P1_Place): residence=87ms
+
+=== MARKING EVOLUTION ===
+ INFO [main] (?:?) - Retrieved 20 GENERATED events for workflowBase 1000000
+Time=1798863531107 Token=1000000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863532098 Token=1000100 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863533099 Token=1000200 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863534098 Token=1000300 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863535098 Token=1000400 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863536098 Token=1000500 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863537098 Token=1000600 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863538098 Token=1000700 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863539097 Token=1000800 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863540098 Token=1000900 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863541097 Token=1001000 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863542097 Token=1001100 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863543098 Token=1001200 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863544097 Token=1001300 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863545098 Token=1001400 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863546097 Token=1001500 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863547098 Token=1001600 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863548097 Token=1001700 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863549097 Token=1001800 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+Time=1798863550097 Token=1001900 Place=P1_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=ORDERS EventType=GENERATED
+ INFO [main] (?:?) - Retrieved 69 marking snapshots for P1_Place
+Time=1798863531163 Token=1000000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863531167 Token=1000000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863532107 Token=1000000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863532120 Token=1000100 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863532131 Token=1000100 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863532258 Token=1000100 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863533120 Token=1000200 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863533139 Token=1000200 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863533308 Token=1000200 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863534111 Token=1000300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863534115 Token=1000300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863534217 Token=1000300 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863535114 Token=1000400 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863535121 Token=1000400 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863535241 Token=1000400 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863536109 Token=1000500 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863536113 Token=1000500 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863536211 Token=1000500 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863537110 Token=1000600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863537113 Token=1000600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863537221 Token=1000600 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863538112 Token=1000700 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863538116 Token=1000700 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863538213 Token=1000700 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863539104 Token=1000800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863539112 Token=1000800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863539215 Token=1000800 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863539774 Token=1000800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863539777 Token=1000800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863539873 Token=1000800 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863540109 Token=1000900 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863540115 Token=1000900 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863540213 Token=1000900 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863541105 Token=1001000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863541108 Token=1001000 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863541206 Token=1001000 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863542105 Token=1001100 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863542106 Token=1001100 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863542195 Token=1001100 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863543106 Token=1001200 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863543108 Token=1001200 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863543199 Token=1001200 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863544105 Token=1001300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863544112 Token=1001300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863544203 Token=1001300 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863544689 Token=1001300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863544691 Token=1001300 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863544774 Token=1001300 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863545103 Token=1001400 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863545105 Token=1001400 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863545191 Token=1001400 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863546104 Token=1001500 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863546106 Token=1001500 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863546197 Token=1001500 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863547108 Token=1001600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863547110 Token=1001600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863547210 Token=1001600 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863547651 Token=1001600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863547657 Token=1001600 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863547755 Token=1001600 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863548104 Token=1001700 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863548109 Token=1001700 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863548184 Token=1001700 Place=P1_Place Marking=0 Buffer=0 ToPlace=P2_Place TransitionId=T_out_P1 EventType=EXIT Arc=out_of_stock
+Time=1798863549102 Token=1001800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863549104 Token=1001800 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863549182 Token=1001800 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+Time=1798863550109 Token=1001900 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=BUFFERED
+Time=1798863550111 Token=1001900 Place=P1_Place Marking=1 Buffer=0 ToPlace=P1_Place TransitionId=T_in_P1 EventType=ENTER
+Time=1798863550198 Token=1001900 Place=P1_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P1 EventType=TERMINATE Arc=reserved
+ INFO [main] (?:?) - Retrieved 21 marking snapshots for P2_Place
+Time=1798863532387 Token=1000100 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863532393 Token=1000100 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863533312 Token=1000100 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=unavailable
+Time=1798863539242 Token=1000800 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863539251 Token=1000800 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863539693 Token=1000800 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=EXIT Arc=restocked
+Time=1798863540245 Token=1000900 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863540253 Token=1000900 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863540365 Token=1000900 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=unavailable
+Time=1798863544235 Token=1001300 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863544243 Token=1001300 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863544661 Token=1001300 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=EXIT Arc=restocked
+Time=1798863545206 Token=1001400 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863545209 Token=1001400 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863545292 Token=1001400 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=unavailable
+Time=1798863547234 Token=1001600 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863547237 Token=1001600 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863547638 Token=1001600 Place=P2_Place Marking=0 Buffer=0 ToPlace=P1_Place TransitionId=T_out_P2 EventType=EXIT Arc=restocked
+Time=1798863548202 Token=1001700 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=BUFFERED
+Time=1798863548208 Token=1001700 Place=P2_Place Marking=1 Buffer=0 ToPlace=P2_Place TransitionId=T_in_P2 EventType=ENTER
+Time=1798863548300 Token=1001700 Place=P2_Place Marking=0 Buffer=0 ToPlace=TERMINATE TransitionId=T_out_P2 EventType=TERMINATE Arc=unavailable
+
+================================================================================
+CROSS-VERSION PRIORITY ANALYSIS
+================================================================================
+ INFO [main] (?:?) - Place correlation: 30 matched, 0 unmatched out of 30
+ INFO [main] (?:?) - Shared services (cross-version): []
+ INFO [main] (?:?) - Priority analysis complete: 30 samples (30 root, 0 forked), 0 shared services, 0 shared-service contention points, 0 shared-service inversions
+
+=== STAGE 3 SHARED-SERVICE CONCURRENCY ANALYSIS ===
+
+1. SERVICE EXECUTION SAMPLE BREAKDOWN
+   Total logical service executions: 30
+   Root-token executions:            30
+   Fork-derived executions:          0
+   Shared-service executions:        0
+   NOTE: fork-derived executions are included when they consume a shared service.
+
+2. SHARED SERVICES (Cross-Version Traffic)
+   [INFO] No shared services detected - each version uses exclusive services
+   Priority contention cannot be measured without shared services
+
+3. VERSION STATISTICS (All Logical Service Executions)
+   Version  Tokens     Avg Queue    Min Queue    Max Queue    Avg Service 
+   ----------------------------------------------------------------------
+   v001     30         41.3         12           254          162.3       
+
+4. SHARED SERVICE CONTENTION CANDIDATES (Both Arrived Before Invocation)
+   Total candidate comparisons: 0
+
+5. SHARED SERVICE PRIORITY INVERSION CANDIDATES
+   [NOTE] Arrival is recorded before queue insertion; invocation is recorded after dequeue and rule processing.
+   A lower-priority token can be dequeued before the higher-priority token enters the queue, yet be invoked after its arrival.
+   Queue insertion/dequeue timestamps are not recorded here; these candidates do not prove a scheduling violation.
+   [OK] No invocation-order inversion candidates at shared services
+
+6. LEGACY ROOT TOKEN ANALYSIS (Global - Includes Cross-Service Comparisons)
+   Contention points: 0
+   Inversions: 0
+
+7. FORK-DERIVED SERVICE EXECUTIONS
+   Fork-derived execution samples: 0
+
+8. STAGE 3 EVIDENCE SUMMARY
+   Shared-service concurrency: [NOT OBSERVED] no physical service saw multiple versions
+
+=== END STAGE 3 REPORT ===
+
+ INFO [main] (?:?) - Generated priority analysis report
+
+BUILD SUCCESSFUL
+Total time: 2 seconds

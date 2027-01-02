@@ -13,7 +13,7 @@
     {
       "id": "business",
       "title": "Claims and inventory",
-      "intro": "Real services deciding the route. Claims triage pays a claim of up to 2,500 at once and sends a larger one to Assess, a Node.js service on a remote machine in Vercel's cloud, called by REST, that accepts claims up to 4,000 and rejects the rest. The inventory service keeps its own stock on its host and reserves one unit per order; when it runs out, the supplier on another host delivers more after a lead time, and the delivered stock travels back inside the order, because hosts share no memory."
+      "intro": "Services deciding the route. Claims triage pays a claim of up to 2,500 at once and sends a larger one to Assess, a Node.js service on a remote machine in Vercel's cloud, called by REST, that accepts claims up to 4,000 and rejects the rest. The inventory and its supplier are also remote, and are mocks that answer at random: an order that finds no stock goes to the supplier, and a delivery travels back inside the order, because hosts share no memory."
     },
     {
       "id": "financial",
@@ -221,9 +221,9 @@
       "id": "inventory",
       "category": "business",
       "title": "Inventory and supplier",
-      "description": "The inventory starts with five units on its host; when they run out, the supplier delivers three more after a lead time, once, and later orders are cancelled.",
-      "model": "btsn.common/ProcessDefinitionFolder/inventory/Workflow/Inventory_Workflow.json",
-      "run": "btsn.common/AnalysisFolder/Inventory/Analysis_Inventory_Workflow.txt",
+      "description": "Both services run on a remote machine, in Vercel's cloud with no RPSO software, and are called over the internet by REST. They are mocks that answer at random: an order that finds no stock goes to the supplier, and is restocked and shipped, or cancelled.",
+      "model": "btsn.common/ProcessDefinitionFolder/inventory/Workflow/Inventory_Rest_Workflow.json",
+      "run": "btsn.common/AnalysisFolder/Inventory/Analysis_Inventory_Rest_Workflow.txt",
       "versions": {
         "v001": "Inventory and supplier"
       }
