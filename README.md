@@ -239,7 +239,7 @@ service at a time.
 
 - A JDK, version 15 or later (tested with 21).
 - Apache Ant 1.10.2 or later. It comes with Eclipse, and the editor finds it there.
-- The repository and its supplied runtime libraries; no Maven or Python is needed. To use the editor in Eclipse, import the projects (**File → Import → Existing Projects into Workspace**). Eclipse is optional: you can also start the editor with `ant -f btsn.workflowEditor/build.xml clean jar run` and run launchers from the command line.
+- The repository and its supplied runtime libraries; **NO** Maven or Python is needed. To use the editor in Eclipse, import the projects (**File → Import → Existing Projects into Workspace**). Eclipse is optional: you can also start the editor with `ant -f btsn.workflowEditor/build.xml clean jar run` and run launchers from the command line.
 
 Then start with [Tutorial.md](Tutorial.md).
 
