@@ -13,7 +13,7 @@
     {
       "id": "business",
       "title": "Claims and inventory",
-      "intro": "Real services deciding the route. Claims triage pays a claim of up to 2,500 at once and sends a larger one to Assess, a Node.js service on the internet that accepts claims up to 4,000 and rejects the rest. The inventory service keeps its own stock on its host and reserves one unit per order; when it runs out, the supplier on another host delivers more after a lead time, and the delivered stock travels back inside the order, because hosts share no memory."
+      "intro": "Real services deciding the route. Claims triage pays a claim of up to 2,500 at once and sends a larger one to Assess, a Node.js service on a remote machine in Vercel's cloud, called by REST, that accepts claims up to 4,000 and rejects the rest. The inventory service keeps its own stock on its host and reserves one unit per order; when it runs out, the supplier on another host delivers more after a lead time, and the delivered stock travels back inside the order, because hosts share no memory."
     },
     {
       "id": "financial",
@@ -243,7 +243,7 @@
       "id": "credit_rest",
       "category": "financial",
       "title": "Credit check over REST",
-      "description": "The same credit check, its rule (approve up to 5,000) answered by a Node.js service over the internet instead of on the host.",
+      "description": "The same credit check, but its service runs on a remote machine: a Node.js service in Vercel's cloud, with no RPSO software. The RPSO host calls it over the internet by REST, and routes on its answer (approve up to 5,000, refer the rest).",
       "model": "btsn.common/ProcessDefinitionFolder/credit/Workflow/Credit_Check_Rest_Workflow.json",
       "run": "btsn.common/AnalysisFolder/Credit/Analysis_Credit_Check_Rest_Workflow.txt",
       "versions": {
@@ -254,7 +254,7 @@
       "id": "credit_fraud_rest",
       "category": "financial",
       "title": "Fraud screen, then credit",
-      "description": "A fraud screen, then the credit check over REST. The fraud screen still runs the starting code the editor wrote for it, which takes clear and review in turn until the real rule is written.",
+      "description": "A fraud screen on its own RPSO host, then the credit check on a remote machine: a Node.js service in Vercel's cloud, called over the internet by REST. The fraud screen still runs the starting code the editor wrote for it, which takes clear and review in turn until the real rule is written.",
       "model": "btsn.common/ProcessDefinitionFolder/credit/Workflow/Credit_Fraud_Rest_Workflow.json",
       "run": "btsn.common/AnalysisFolder/Credit/Analysis_Credit_Fraud_Rest_Workflow.txt",
       "versions": {

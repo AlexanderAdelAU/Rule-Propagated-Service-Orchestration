@@ -229,10 +229,34 @@
   "textElements": [
     {
       "x": 60,
-      "y": 60,
-      "text": "Fraud screen, then credit check: Fraud (FraudService, the editor's starting code) routes clear to Credit (called over REST) and review to Review (see ServiceTutorial.md)",
+      "y": 50,
+      "text": "Fraud screen, then a credit check that runs on a remote machine",
       "fontSize": 12,
+      "fontStyle": 1,
+      "color": -16777216
+    },
+    {
+      "x": 60,
+      "y": 68,
+      "text": "Fraud (FraudService, the editor's starting code) runs inside its host and routes clear to Credit, review to Review.",
+      "fontSize": 11,
       "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 60,
+      "y": 84,
+      "text": "Credit is a Node.js function in Vercel's cloud, called over the internet by REST. See ServiceTutorial.md.",
+      "fontSize": 11,
+      "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 405,
+      "y": 162,
+      "text": "Remote service (REST)",
+      "fontSize": 11,
+      "fontStyle": 2,
       "color": -16777216
     }
   ]

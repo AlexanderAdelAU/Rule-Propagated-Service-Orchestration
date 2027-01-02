@@ -133,10 +133,34 @@
   "textElements": [
     {
       "x": 60,
-      "y": 60,
-      "text": "Credit check over REST: the same process, with the service answered by examples/rest/credit-service.js (see ServiceTutorial.md)",
+      "y": 50,
+      "text": "Credit check over REST: the credit service runs on a remote machine",
       "fontSize": 12,
+      "fontStyle": 1,
+      "color": -16777216
+    },
+    {
+      "x": 60,
+      "y": 68,
+      "text": "Host P1 calls it over the internet, and T_out routes on its answer: approve up to 5,000, refer the rest.",
+      "fontSize": 11,
       "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 60,
+      "y": 84,
+      "text": "The service is a Node.js function in Vercel's cloud, with no RPSO software. See ServiceTutorial.md.",
+      "fontSize": 11,
+      "fontStyle": 0,
+      "color": -16777216
+    },
+    {
+      "x": 205,
+      "y": 152,
+      "text": "Remote service (REST)",
+      "fontSize": 11,
+      "fontStyle": 2,
       "color": -16777216
     }
   ]
