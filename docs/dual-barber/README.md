@@ -4,9 +4,9 @@
 
 ## Run or replay the permanent example
 
-**[Watch the recorded Dual Sleeping Barber run](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)** · [Process model](../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json) · [Deployment](../../btsn.common/ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json) · [Recorded analysis](../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)
+**[Watch the steady-stream run (73 customers)](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/index.html?example=dual_sleeping_barber_stream)** · [Watch the overload run (22 customers)](https://alexanderadelau.github.io/Rule-Propagated-Service-Orchestration/docs/replay/?model=../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json&run=../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt) · [Process model](../../btsn.common/ProcessDefinitionFolder/petrinet/Workflow/Dual_Sleeping_Barber.json) · [Deployment](../../btsn.common/ServiceDeploymentFolder/petrinet/Dual_Sleeping_Barber.json) · [Recorded analysis](../../btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber.txt)
 
-The replay is the real run, replayed from the Monitor's records, not a simulation. A customer refused at a full queue travels the BUFFER_FULL arc to the other barber, and each T_in and T_out keeps a running count of refusals and of customers who left. The published run finishes with 9 haircuts. The other 13 customers found both queues full and left: each was refused by one barber, rerouted, then refused by the other (26 refusals in all; 7 left from Barber 1 and 6 from Barber 2). Rewinding recomputes the counts from the recording.
+Each replay is a real run, replayed from the Monitor's records, not a simulation. A customer refused at a full queue travels the BUFFER_FULL arc to the other barber, and each T_in and T_out keeps a running count of refusals and of customers who left. The overload run finishes with 9 haircuts. The other 13 customers found both queues full and left: each was refused by one barber, rerouted, then refused by the other (26 refusals in all; 7 left from Barber 1 and 6 from Barber 2). Rewinding recomputes the counts from the recording.
 
 ### Run it yourself
 
@@ -93,7 +93,7 @@ The overload run above sends one burst, which fills both barbers at the same mom
 
 All 73 are accounted for and the structural result is OK; each barber served 30, and each queue peaked at its capacity of 3. The recording is `btsn.common/AnalysisFolder/PetriNet/Analysis_Dual_Sleeping_Barber_Stream.txt`; replay it with **Load Analysis…** or in the browser replay. To run it, choose `Dual_Sleeping_Barber_Stream.csv` as the Event Triggering File in the editor, then Build and Run on hosts. Which barber each customer chooses is random, so a new run gives similar but not identical counts; the recorded run used `arrival.seed=42`.
 
-There is no central dispatcher. RPSO is fully distributed, so no component sees every queue: each host decides admission from its own state, and the model's BUFFER_FULL arcs decide where a refused customer goes. That is the trade-off of any distributed system: no global view, but no central component to fail, and losing one barber does not stop the other.
+There is no central dispatcher. RPSO is fully distributed, so no component sees every queue: each host decides admission from its own state, and the model's BUFFER_FULL arcs decide where a refused customer goes. That is the trade-off of any distributed system: no global view, but no central component to fail. These runs do not test the loss of a barber.
 
 ## How the tests verify architecture
 
