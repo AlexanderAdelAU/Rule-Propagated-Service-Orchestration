@@ -1,6 +1,6 @@
 {
   "domain": "Inventory",
-  "purpose": "Example of extending RPSO with your own services: a stateful inventory and a supplier on separate hosts, routed on string results. Physical placement is defined separately by the service deployment.",
+  "purpose": "Example of extending RPSO with your own services: a stateful inventory and a supplier on separate hosts, routed on string results; and the same pair as remote services called over REST. Physical placement is defined separately by the service deployment.",
   "services": [
     {
       "service": "InventoryService",
@@ -20,6 +20,26 @@
       "returns": "The order, carrying the delivered units back to the inventory as its token. Routes on \"restocked\" (back to the inventory) or \"unavailable\" (cancel the order).",
       "inputs": ["inventoryResults"],
       "returnAttribute": "token",
+      "status": "active"
+    },
+    {
+      "service": "RemoteInventoryService",
+      "operation": "reserve",
+      "description": "A mock of a remote inventory, called over REST (examples/rest/inventory.js, hosted on Vercel). It keeps no stock count: it finds stock at random for about 7 orders in 10, and always reserves an order the supplier has restocked.",
+      "returns": "Inventory results with the order and its status. Routes on \"reserved\" (ship the order) or \"out_of_stock\" (send it to the supplier).",
+      "inputs": ["token"],
+      "returnAttribute": "inventoryResults",
+      "routes": ["reserved", "out_of_stock"],
+      "status": "active"
+    },
+    {
+      "service": "RemoteSupplierService",
+      "operation": "restock",
+      "description": "A mock of a remote supplier, called over REST (examples/rest/inventory.js, hosted on Vercel). It delivers at random for about 6 requests in 10, after a 300 ms lead time.",
+      "returns": "The order, carrying the delivered unit back to the inventory as its token. Routes on \"restocked\" (back to the inventory) or \"unavailable\" (cancel the order).",
+      "inputs": ["inventoryResults"],
+      "returnAttribute": "token",
+      "routes": ["restocked", "unavailable"],
       "status": "active"
     }
   ]

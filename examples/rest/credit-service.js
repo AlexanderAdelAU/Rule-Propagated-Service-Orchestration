@@ -1,8 +1,10 @@
-// The credit check (ServiceTutorial.md), the claims assessment (Tutorial.md, Example 2) and a mock payment
-// service (payment.js) as a plain Node.js server (no packages needed). Runs locally and on Render.
+// The credit check (ServiceTutorial.md), the claims assessment (Tutorial.md, Example 2), a mock inventory and its
+// supplier (inventory.js) and a mock payment service (payment.js) as a plain Node.js server (no packages needed). Runs locally and on Render.
 //
 //   node examples/rest/credit-service.js     -> http://127.0.0.1:8080/credit/assess
 //                                               http://127.0.0.1:8080/claims/assess
+//                                               http://127.0.0.1:8080/inventory/reserve
+//                                               http://127.0.0.1:8080/supplier/restock
 //                                               http://127.0.0.1:8080/payment/authorise
 //                                               http://127.0.0.1:8080/v1/payments  (an API not written for RPSO)
 //
@@ -15,6 +17,8 @@ const services = {
   '/claims/assess': { assess: require('./claims').assess, result: 'token', item: 'claim' }
 };
 
+const inventory = require('./inventory');
+const orders = { '/inventory/reserve': inventory.reserve, '/supplier/restock': inventory.restock };
 const payment = require('./payment');
 const cardPayments = require('./card-payments');
 const PORT = Number(process.env.PORT || 8080);
@@ -22,7 +26,21 @@ const PORT = Number(process.env.PORT || 8080);
 http.createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/') {
     response.writeHead(200, { 'Content-Type': 'text/plain' })
-      .end('Credit service: POST /credit/assess\nClaims service: POST /claims/assess\nPayment service: POST /payment/authorise\nCard-payments API: POST /v1/payments\n');
+      .end('Credit service: POST /credit/assess\nClaims service: POST /claims/assess\nInventory service: POST /inventory/reserve\nSupplier service: POST /supplier/restock\nPayment service: POST /payment/authorise\nCard-payments API: POST /v1/payments\n');
+    return;
+  }
+  if (request.method === 'POST' && orders[request.url]) {
+    let body = '';
+    request.on('data', chunk => body += chunk);
+    request.on('end', () => {
+      let answer;
+      try { answer = orders[request.url](JSON.parse(body), 'node'); }
+      catch (error) { response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error)); return; }
+      const result = Object.values(answer)[0];
+      console.log(request.url, result.order_id, '->', result.routing_decision.routing_path);
+      // A delivery takes the supplier's lead time.
+      setTimeout(() => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer)), inventory.delayMs(answer));
+    });
     return;
   }
   if (request.method === 'POST' && request.url === '/payment/authorise') {
@@ -78,4 +96,4 @@ http.createServer((request, response) => {
       response.writeHead(400, { 'Content-Type': 'text/plain' }).end(String(error));
     }
   });
-}).listen(PORT, () => console.log('Credit, claims and payment services on port ' + PORT + ': POST /credit/assess, POST /claims/assess, POST /payment/authorise, POST /v1/payments'));
+}).listen(PORT, () => console.log('Credit, claims, inventory, supplier and payment services on port ' + PORT + ': POST /credit/assess, POST /claims/assess, POST /inventory/reserve, POST /supplier/restock, POST /payment/authorise, POST /v1/payments'));

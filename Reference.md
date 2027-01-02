@@ -898,6 +898,8 @@ New to writing services? [ServiceTutorial.md](ServiceTutorial.md) builds one fro
 
 StochasticService only tosses a coin. Any Java class can be a place's service, and the rest of the flow (design, Deploy, Build and Run, Run on hosts, replay) stays the same. The supplied **inventory example** shows how, in a deliberately small process: it is an example of extending RPSO, not a full business process.
 
+In practice an inventory and a supplier would usually be remote systems. [`Inventory_Rest_Workflow.json`](btsn.common/ProcessDefinitionFolder/inventory/Workflow/Inventory_Rest_Workflow.json) is the same process with both services on a remote machine, called over REST ([`inventory.js`](examples/rest/inventory.js), hosted on Vercel). They are mocks that keep no stock and answer at random. The Java pair below does keep its stock.
+
 ![The inventory example in the editor: ORDERS feeds the Inventory place on P1; T_out_Inventory routes reserved to Shipped and out_of_stock to the Supplier place on P2, whose T_out routes restocked back to Inventory and unavailable to Cancelled. The Attributes panel shows InventoryService.reserve and what it does.](images/inventory-design.png)
 
 *The inventory example. Inventory runs on P1 and Supplier on P2. The **What it does** box comes from the new catalogue.*
@@ -1217,6 +1219,7 @@ The table names each example's launcher; the editor finds it from the process.
 | Single place, P1 reference | [P1_Tutorial_Local_BuildAndRun.xml](btsn.petrinet.ProjectLoader/P1_Tutorial_Local_BuildAndRun.xml) |
 | Your first service: credit check ([ServiceTutorial.md](ServiceTutorial.md)) | [Credit_Check_Workflow_BuildAndRun.xml](btsn.petrinet.ProjectLoader/Credit_Check_Workflow_BuildAndRun.xml) |
 | Your own service: inventory and supplier | [Inventory_Workflow_BuildAndRun.xml](btsn.petrinet.ProjectLoader/Inventory_Workflow_BuildAndRun.xml) |
+| The same process with both services on a remote machine, called over REST; they are mocks that answer at random | [Inventory_Rest_Workflow_BuildAndRun.xml](btsn.petrinet.ProjectLoader/Inventory_Rest_Workflow_BuildAndRun.xml) |
 | P1–P4 fork/join model | [P1_P2_P3_P4_Fork_Join_Workflow_BuildAndRun.xml](btsn.petrinet.ProjectLoader/P1_P2_P3_P4_Fork_Join_Workflow_BuildAndRun.xml) |
 | Initial marking over two places (Rendezvous) | [Rendezvous_Workflow_BuildAndRun.xml](btsn.petrinet.ProjectLoader/Rendezvous_Workflow_BuildAndRun.xml) |
 | Six-place double-join model | [P1_to_P6_Double_Join_Workflow.xml](btsn.petrinet.ProjectLoader/P1_to_P6_Double_Join_Workflow.xml) |
@@ -1714,7 +1717,7 @@ provide entry points for preparing the packaged runtime.
 | `btsn.financial.ProjectLoader` | Financial launchers |
 | `btsn.petrinet.ProjectLoader` | Petri-net model launchers and utility phases; launchers that Build and Run writes for domains without their own loader (such as the inventory example) |
 | `btsn.workflowEditor` | ProcessEditor: design, deploy, Build and Run, Run on hosts, and replay of recorded runs |
-| `examples/rest` | The credit-check service in Node.js, called over REST: a local server and the same function for Vercel |
+| `examples/rest` | The example services in Node.js, called over REST (credit check, claims, inventory and supplier, payments): a local server and the same functions for Vercel |
 
 Every process launcher, in all three loader folders, runs on the shared process runtime
 ([`btsn.services/build/workflows/process-runtime.xml`](btsn.services/build/workflows/process-runtime.xml),
