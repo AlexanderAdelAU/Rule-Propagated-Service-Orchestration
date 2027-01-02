@@ -528,10 +528,12 @@ public class BuildServiceAnalysisDatabase {
 			+ "reportingChannel VARCHAR(50), "
 			+ "analysisTime BIGINT, "
 			+ "eventType VARCHAR(20), "  // ENTER, EXIT, FORK_CONSUMED, TERMINATE, FAILED
-			+ "detail VARCHAR(500)"  // FAILED: why the token stopped at the place
+			+ "detail VARCHAR(500), "  // FAILED: why the token stopped at the place
+			+ "rulesApplied VARCHAR(20)"  // ENTER, EXIT, TERMINATE: the version named in the rules the host used
 			+ ")";
 		manageTable(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, createConsolidatedTransitionFiringsSQL);
 		addColumnIfMissing(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		addColumnIfMissing(statement, CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "rulesApplied", "VARCHAR(20)");
 		// The analysis looks up each token's events, once per fork and visit: without this, a whole-table read each time.
 		addIndexIfMissing(statement, "CONSOLIDATED_FIRINGS_TOKEN", CONSOLIDATED_TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 
@@ -625,11 +627,13 @@ public class BuildServiceAnalysisDatabase {
 				+ "ruleVersion VARCHAR(20), "
 				+ "eventType VARCHAR(20), "  // ENTER, EXIT, FORK_CONSUMED, TERMINATE
 				+ "arcValue VARCHAR(100), "  // guard value taken (e.g. which terminate node a token reached)
-				+ "detail VARCHAR(500)"  // why a token failed at its place (FAILED events)
+				+ "detail VARCHAR(500), "  // why a token failed at its place (FAILED events)
+				+ "rulesApplied VARCHAR(20)"  // the version named in the rules used; ruleVersion is the token number's
 				+ ")";
 		manageTable(statement, TRANSITION_FIRINGS_TABLE, createTransitionFiringsSQL);
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "arcValue", "VARCHAR(100)");
 		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "detail", "VARCHAR(500)");
+		addColumnIfMissing(statement, TRANSITION_FIRINGS_TABLE, "rulesApplied", "VARCHAR(20)");
 		// Collection pairs each token's entry with its exit: without this it reads the whole table for every token.
 		addIndexIfMissing(statement, "TRANSITION_FIRINGS_TOKEN", TRANSITION_FIRINGS_TABLE, "tokenId, timestamp");
 		
@@ -777,8 +781,8 @@ public class BuildServiceAnalysisDatabase {
 	public void writeTransitionFiring(TreeMap<String, String> record) {
 		String sql = "INSERT INTO " + TRANSITION_FIRINGS_TABLE + 
 				" (timestamp, transitionId, transitionType, tokenId, workflowBase, " +
-				"fromPlace, toPlace, forkDecision, joinState, bufferSize, ruleVersion, eventType, arcValue, detail) " +
-				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+				"fromPlace, toPlace, forkDecision, joinState, bufferSize, ruleVersion, eventType, arcValue, detail, rulesApplied) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 		
 		Connection conn = null;
 		PreparedStatement pstmt = null;
@@ -833,6 +837,8 @@ public class BuildServiceAnalysisDatabase {
 			} else {
 				pstmt.setNull(14, java.sql.Types.VARCHAR);
 			}
+			String applied = record.get("rulesApplied");
+			pstmt.setString(15, applied == null || applied.isEmpty() ? null : applied.length() > 20 ? applied.substring(0, 20) : applied);
 			
 			pstmt.executeUpdate();
 			

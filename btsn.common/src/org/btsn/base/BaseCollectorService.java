@@ -124,7 +124,7 @@ public abstract class BaseCollectorService {
         reply.put("versions", String.join(",", request.versions));
         JSONArray events = new JSONArray(), calls = new JSONArray();
         String eventsSql = "SELECT timestamp, transitionId, transitionType, tokenId, fromPlace, toPlace, eventType, arcValue, "
-            + "detail, bufferSize, ruleVersion FROM " + TRANSITION_FIRINGS_TABLE
+            + "detail, bufferSize, ruleVersion, rulesApplied FROM " + TRANSITION_FIRINGS_TABLE
             + " WHERE tokenId >= ? AND tokenId < ? ORDER BY timestamp";
         String callsSql = "SELECT sequenceID, serviceName, operation, arrivalTime, invocationTime, publishTime FROM "
             + SERVICE_MEASUREMENTS_TABLE + " WHERE sequenceID >= ? AND sequenceID < ? ORDER BY arrivalTime";
@@ -165,7 +165,7 @@ public abstract class BaseCollectorService {
     /** Derby reports column labels in capitals: TRANSITIONID -> transitionId, as the history expects. */
     private static String camel(String label) {
         for (String name : new String[] {"timestamp", "transitionId", "transitionType", "tokenId", "fromPlace", "toPlace",
-                "eventType", "arcValue", "detail", "bufferSize", "ruleVersion", "serviceName", "operation", "arrivalTime",
+                "eventType", "arcValue", "detail", "bufferSize", "ruleVersion", "rulesApplied", "serviceName", "operation", "arrivalTime",
                 "invocationTime", "publishTime"})
             if (name.equalsIgnoreCase(label)) return name;
         return label;
@@ -661,7 +661,7 @@ private String extractServiceContextFromToken(String token) {
         // Include EVENT_GENERATOR events for the first place in the workflow
         // GENERATED events have eventType = 'GENERATED' and toPlace = this place
         String sql = 
-            "SELECT tokenId, transitionId, timestamp, toPlace, fromPlace, workflowBase, bufferSize, eventType, detail " +
+            "SELECT tokenId, transitionId, timestamp, toPlace, fromPlace, workflowBase, bufferSize, eventType, detail, rulesApplied " +
             "FROM " + TRANSITION_FIRINGS_TABLE + " " +
             "WHERE ((transitionId = ? OR transitionId = ?) " +
             "       OR (eventType = 'GENERATED' AND toPlace = ?)) " +
@@ -692,6 +692,7 @@ private String extractServiceContextFromToken(String token) {
                 firing.bufferSize = rs.getInt("bufferSize");
                 firing.eventType = rs.getString("eventType");
                 firing.detail = rs.getString("detail");             // why a FAILED token stopped here
+                firing.rulesApplied = rs.getString("rulesApplied");
                 firing.placeName = placeName;
                 firings.add(firing);
             }
@@ -1097,6 +1098,7 @@ private String extractServiceContextFromToken(String token) {
                     firingObj.put("bufferSize", firing.bufferSize);
                     firingObj.put("eventType", firing.eventType);  // ENTER, EXIT, FORK_CONSUMED, TERMINATE, FAILED
                     if (firing.detail != null && !firing.detail.isEmpty()) firingObj.put("detail", firing.detail);
+                    if (firing.rulesApplied != null && !firing.rulesApplied.isEmpty()) firingObj.put("rulesApplied", firing.rulesApplied);
                     firingsArray.add(firingObj);
                 }
             }
@@ -1461,6 +1463,7 @@ private String extractServiceContextFromToken(String token) {
         String placeName;
         String eventType;  // ENTER, EXIT, FORK_CONSUMED, TERMINATE, FAILED
         String detail;     // FAILED: why the token stopped at the place
+        String rulesApplied;   // ENTER, EXIT, TERMINATE: the version named in the rules the host used
     }
 
     protected static class TokenPath {

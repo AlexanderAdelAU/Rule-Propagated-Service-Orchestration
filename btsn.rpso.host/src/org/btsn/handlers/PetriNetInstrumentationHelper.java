@@ -50,6 +50,11 @@ public class PetriNetInstrumentationHelper {
     public static boolean isStub() {
         return IS_STUB;
     }
+
+    /** The version named in the rule base this thread is using: each place has its own thread. */
+    private static final ThreadLocal<String> RULES_APPLIED = ThreadLocal.withInitial(() -> "");
+
+    static void rulesApplied(String version) { RULES_APPLIED.set(version); }
     
     // Database writer for all Petri Net data
     private final BuildServiceAnalysisDatabase dbWriter;
@@ -1018,6 +1023,10 @@ public class PetriNetInstrumentationHelper {
             // An unguarded arc matches through a rule variable ($ANON...); only a real guard value is a route.
             record.put("arcValue", arcValue != null && !arcValue.startsWith("$") ? arcValue : "");
             record.put("detail", detail != null ? detail : "");
+            // ruleVersion is the version that owns the token's number. For a place visit, record the rules' own version
+            // as well, so the analysis can compare the two.
+            if ("ENTER".equals(eventType) || "EXIT".equals(eventType) || "TERMINATE".equals(eventType))
+                record.put("rulesApplied", RULES_APPLIED.get());
             
             dbWriter.writeTransitionFiring(record);
             

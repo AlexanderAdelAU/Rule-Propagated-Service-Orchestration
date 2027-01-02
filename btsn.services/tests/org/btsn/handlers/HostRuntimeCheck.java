@@ -36,7 +36,7 @@ import org.btsn.utils.XPathHelperCommon;
  */
 public final class HostRuntimeCheck {
     private static int checks;
-    private static String template;
+    static String template;
     private static final XPathHelperCommon XPH = new XPathHelperCommon();
 
     public static void main(String[] args) throws Exception {

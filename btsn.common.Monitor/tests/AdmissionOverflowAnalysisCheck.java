@@ -23,8 +23,32 @@ public class AdmissionOverflowAnalysisCheck {
             lostInOrdinaryChain(c, analyzer);
             olderCaptureWithoutArrivals(c, analyzer);
             hostNotCollected(analyzer);
+            versionIsolation(c, analyzer);
         }
         System.out.println("AdmissionOverflowAnalysisCheck: all checks passed");
+    }
+
+    /** The report counts the place events handled by the version's own rules, and names any handled by another's. */
+    private static void versionIsolation(Connection c, PetriNetAnalyzer analyzer) throws Exception {
+        int base = 0;
+        for (int b = 1000000; b <= 9000000 && base == 0; b += 1000000)
+            if (analyzer.generateWorkflowReport(b).contains("Structural result:         [OK]")) base = b;
+        String version = "v00" + base / 1000000, other = "v00" + (base / 1000000 % 9 + 1);
+        contains(analyzer.generateWorkflowReport(base), "Version isolation:         not recorded by the hosts\n");
+        String visits = " WHERE tokenId >= " + base + " AND tokenId < " + (base + 1000000) + " AND eventType IN ('ENTER','EXIT','TERMINATE')";
+        try (java.sql.Statement s = c.createStatement()) {
+            int events = s.executeUpdate("UPDATE CONSOLIDATED_TRANSITION_FIRINGS SET rulesApplied = '" + version + "'" + visits);
+            String report = analyzer.generateWorkflowReport(base);
+            contains(report, "Version isolation:         " + events + " of " + events + " place events used the rules of " + version + " [OK]\n");
+            contains(report, "Structural result:         [OK]");
+            s.executeUpdate("UPDATE CONSOLIDATED_TRANSITION_FIRINGS SET rulesApplied = '" + other + "' WHERE id = "
+                + "(SELECT MIN(id) FROM CONSOLIDATED_TRANSITION_FIRINGS" + visits + ")");
+            report = analyzer.generateWorkflowReport(base);
+            contains(report, "Version isolation:         " + (events - 1) + " of " + events + " place events used the rules of " + version + " [CHECK]\n");
+            contains(report, ": rules of " + other + "\n");
+            contains(report, "Structural result:         [CHECK]");
+            s.executeUpdate("UPDATE CONSOLIDATED_TRANSITION_FIRINGS SET rulesApplied = NULL" + visits);
+        }
     }
 
     /** Without one host's records the report says so at its head, and does not call the result OK. */

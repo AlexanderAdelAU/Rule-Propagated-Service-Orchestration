@@ -2601,7 +2601,9 @@ public class PetriNetAnalyzer {
         }
         report.append("   Observed join sites:        ").append(canonical.successfulJoins).append("\n");
         report.append("   Join-family violations:    ").append(canonical.joinFamilyViolations).append("\n");
-        report.append("   Structural result:         ").append(canonical.joinFamilyViolations != 0 || other != 0 ? "[CHECK]"
+        VersionIsolation isolation = versionIsolation(workflowBase);
+        report.append(isolation.describe());
+        report.append("   Structural result:         ").append(canonical.joinFamilyViolations != 0 || other != 0 || !isolation.holds() ? "[CHECK]"
                   : notCollected().isEmpty() ? "[OK]" : "[INCOMPLETE]").append("\n\n");
     }
 
@@ -2665,6 +2667,57 @@ public class PetriNetAnalyzer {
         }
     }
 
+    /**
+     * Version isolation, from what the hosts did: each place event of a version's tokens carries the version named in
+     * the rules the host used for it. Hosts that did not record it (an older capture) leave it unrecorded, not wrong.
+     */
+    static final class VersionIsolation {
+        final String version;
+        int own, unrecorded;
+        final List<String> others = new ArrayList<>();
+
+        VersionIsolation(String version) { this.version = version; }
+
+        boolean holds() { return others.isEmpty(); }
+
+        String describe() {
+            int recorded = own + others.size();
+            StringBuilder text = new StringBuilder("   Version isolation:         ");
+            if (recorded == 0) return text.append("not recorded by the hosts\n").toString();
+            text.append(own).append(" of ").append(recorded).append(" place events used the rules of ").append(version)
+                .append(unrecorded > 0 ? " (" + unrecorded + " more did not record it)" : "")
+                .append(holds() ? " [OK]\n" : " [CHECK]\n");
+            for (String other : others.subList(0, Math.min(10, others.size()))) text.append("     ").append(other).append("\n");
+            if (others.size() > 10) text.append("     and ").append(others.size() - 10).append(" more\n");
+            return text.toString();
+        }
+    }
+
+    private VersionIsolation versionIsolation(int workflowBase) {
+        VersionIsolation result = new VersionIsolation(VersionConstants.getVersionFromSequenceId(workflowBase));
+        String sql = "SELECT * FROM CONSOLIDATED_TRANSITION_FIRINGS "   // rulesApplied is absent from older databases
+            + "WHERE tokenId >= ? AND tokenId < ? AND eventType IN ('ENTER', 'EXIT', 'TERMINATE') ORDER BY timestamp";
+        try (Connection conn = getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, workflowBase);
+            ps.setLong(2, VersionConstants.getVersionRangeEnd(workflowBase));
+            try (ResultSet rs = ps.executeQuery()) {
+                boolean column = false;
+                for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++)
+                    column |= "rulesApplied".equalsIgnoreCase(rs.getMetaData().getColumnName(i));
+                while (rs.next()) {
+                    String applied = column ? rs.getString("rulesApplied") : null;
+                    if (applied == null || applied.isEmpty()) result.unrecorded++;
+                    else if (applied.equals(result.version)) result.own++;
+                    else result.others.add("token " + rs.getLong("tokenId") + " " + rs.getString("eventType") + " at "
+                        + rs.getString("placeName") + ": rules of " + applied);
+                }
+            }
+        } catch (SQLException e) {
+            logger.warn("Could not read which rules the hosts applied: " + e.getMessage());
+        }
+        return result;
+    }
+
     public String generateWorkflowReport(int workflowBase) {
         ServiceDisplayNames names = getServiceDisplayNames();
         StringBuilder report = new StringBuilder();
@@ -2722,11 +2775,13 @@ public class PetriNetAnalyzer {
             report.append("     Roots still open at capture: ").append(stillOpen).append("\n");
         }
 
+        VersionIsolation isolation = versionIsolation(workflowBase);
+        report.append(isolation.describe());
         boolean canonicalOk = canonical.generatedWorkflows > 0 &&
                               canonical.orphanForkChildren == 0 &&
                               canonical.unassignedPlaceVisits == 0 &&
                               canonical.joinFamilyViolations == 0 &&
-                              canonical.lostRoots.isEmpty();
+                              canonical.lostRoots.isEmpty() && isolation.holds();
         report.append("   Structural result:         ")
               .append(canonical.generatedWorkflows == 0 ? "[UNAVAILABLE: no GENERATED provenance]"
                   : !canonicalOk ? "[CHECK]" : notCollected.isEmpty() ? "[OK]" : "[INCOMPLETE]")

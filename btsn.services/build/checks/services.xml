@@ -101,6 +101,7 @@
             <include name="org/btsn/handlers/ForkNumberingCheck.java"/>
             <include name="org/btsn/handlers/DuplicateNumberCheck.java"/>
             <include name="org/btsn/handlers/HostRuntimeCheck.java"/>
+            <include name="org/btsn/handlers/VersionIsolationCheck.java"/>
             <classpath>
                 <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>
                 <path refid="host.check.dependencies"/>
@@ -132,6 +133,15 @@
             </classpath>
             <arg file="../btsn.rpso.host/PayLoad/payload.xml"/>
             <arg file="${common.dir}/RuleFolder.v001/Service.ruleml"/>
+        </java>
+        <!-- A host never handles a token by another version's rules: it refuses the token and says why. -->
+        <java classname="org.btsn.handlers.VersionIsolationCheck" fork="true" failonerror="true" dir="../btsn.rpso.host">
+            <classpath>
+                <pathelement location="${target.dir}/host-check/classes"/>
+                <pathelement location="../btsn.rpso.host/target/btsn.rpso.host.jar"/>
+                <path refid="host.check.dependencies"/>
+            </classpath>
+            <arg file="../btsn.rpso.host/PayLoad/payload.xml"/>
         </java>
         <!-- Collection ends when Monitor has stored every host's records, not merely when its database is quiet. -->
         <java classname="org.btsn.deployment.CollectionSettleCheck" fork="true" failonerror="true">
@@ -201,6 +211,10 @@
                 <path refid="host.check.dependencies"/>
             </classpath>
         </java>
+    </target>
+    <target name="check-version-isolation" depends="check-hosts"
+            description="Check that a workflow is handled only by its own version's rules: the host refuses, and the analysis reports">
+        <ant antfile="workflow-runtime.xml" target="check-admission-analysis" inheritAll="false"/>
     </target>
     <target name="check" depends="package" description="Check isolated JARs and the host invocation boundary">
         <ant antfile="${target.dir}/service-tasks.xml" target="check" inheritall="false"/>
