@@ -51,17 +51,27 @@
 <text x="915" y="466" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" text-anchor="middle" fill="#c5cdd9">a recorded run</text>
 <path d="M 550 244 L 550 258" fill="none" stroke="#f2f4f8" stroke-width="2"/>
 <rect x="360" y="258" width="380" height="146" rx="14" fill="#161d28" stroke="#b28cf0" stroke-width="2"/>
-<text x="550" y="285" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Node  (executed by an RPSO host)</text>
-<rect x="398" y="300" width="76" height="38" rx="6" fill="#0f141c" stroke="#c5cdd9" stroke-width="1.5"/>
-<text x="436" y="325" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" text-anchor="middle" fill="#e9edf3">T_in</text>
-<rect x="626" y="300" width="76" height="38" rx="6" fill="#0f141c" stroke="#c5cdd9" stroke-width="1.5"/>
-<text x="664" y="325" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" text-anchor="middle" fill="#e9edf3">T_out</text>
-<circle cx="550" cy="319" r="28" fill="#0f141c" stroke="#b28cf0" stroke-width="2"/>
-<text x="550" y="325" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#e9edf3">Place</text>
-<path d="M 474 319 L 520 319" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
-<path d="M 580 319 L 624 319" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
-<text x="550" y="368" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">any Node on any host · no central engine</text>
-<text x="550" y="390" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">tokens travel directly from host to host</text>
+<text x="550" y="281" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="#e9edf3">Node  (executed by an RPSO host)</text>
+<rect x="438" y="293" width="14" height="44" rx="0" fill="#0f141c" stroke="#e9edf3" stroke-width="1.5"/>
+<text x="445" y="353" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#e9edf3">T_in</text>
+<rect x="648" y="293" width="14" height="44" rx="0" fill="#0f141c" stroke="#e9edf3" stroke-width="1.5"/>
+<text x="655" y="353" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#e9edf3">T_out</text>
+<circle cx="550" cy="315" r="25" fill="#0f141c" stroke="#e9edf3" stroke-width="1.6"/>
+<text x="550" y="320" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#e9edf3">Place</text>
+<path d="M 453 315 L 523 315" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<path d="M 576 315 L 646 315" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<path d="M 372 302 L 436 302" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<path d="M 372 328 L 436 328" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<path d="M 663 302 L 727 302" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<path d="M 663 328 L 727 328" stroke="#e9edf3" stroke-width="1.6" marker-end="url(#g-arrow)"/>
+<circle cx="400" cy="309.5" r="1.6" fill="#e9edf3"/>
+<circle cx="400" cy="315" r="1.6" fill="#e9edf3"/>
+<circle cx="400" cy="320.5" r="1.6" fill="#e9edf3"/>
+<circle cx="691" cy="309.5" r="1.6" fill="#e9edf3"/>
+<circle cx="691" cy="315" r="1.6" fill="#e9edf3"/>
+<circle cx="691" cy="320.5" r="1.6" fill="#e9edf3"/>
+<text x="550" y="374" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">any Node on any host · no central engine</text>
+<text x="550" y="394" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" text-anchor="middle" fill="#b28cf0">tokens travel directly from host to host</text>
 <rect x="365.08" y="416" width="175.76" height="32" rx="16" fill="#1d2633" stroke="#3a4558" stroke-width="1"/>
 <text x="452.96" y="438" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" text-anchor="middle" fill="#e9edf3">BPMN-style control</text>
 <rect x="550.84" y="416" width="184.08" height="32" rx="16" fill="#1d2633" stroke="#3a4558" stroke-width="1"/>

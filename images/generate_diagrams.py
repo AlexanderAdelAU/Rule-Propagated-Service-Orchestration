@@ -51,6 +51,14 @@ class Diagram:
         self.parts.append(f'<rect id="{identity}" x="{x-width/2:g}" y="{y-24}" width="{width}" height="48" fill="{INK if terminal else BLUE}"/>')
         if join: self.text(x,y+4,'AND',10,True,colour='#ffffff')
         self.text(x,y+48,identity,13)
+    def bar(self, x, y, h, label, note):
+        """T_in or T_out as in the Node diagram (rpso-node.svg): a bar, its name and role beneath."""
+        self.parts.append(f'<rect x="{x-10}" y="{y-h/2:g}" width="20" height="{h}" fill="#ffffff" stroke="{INK}" stroke-width="2"/>')
+        self.text(x,y+h/2+22,label,17,True)
+        self.text(x,y+h/2+41,note,14)
+    def many(self, x, y):
+        """Dots between two parallel arrows: any number of them."""
+        for dy in (-7,0,7): self.parts.append(f'<circle cx="{x}" cy="{y+dy}" r="2" fill="{BLUE}"/>')
     def group(self,x,y,w,h,label):
         self.parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="#fafbfc" stroke="#98a7b6" stroke-width="1.5"/>')
         self.text(x+18,y+27,label,17,True,'start')
@@ -210,25 +218,30 @@ d=Diagram(1120,690,'RPSO responsibility boundaries','Process and deployment defi
 d.group(235,145,650,370,'Generic numbered host · P1–P6')
 d.box(355,20,410,90,'Process and deployment definitions',['Topology · contracts · version · bindings'],'config')
 d.box(405,195,310,70,'Installed local RuleBase',kind='config')
-d.box(265,300,165,90,'T_in',['Buffer / synchronize'])
-d.box(475,300,175,90,'Place P',['Invoke bound operation'])
-d.box(695,300,160,90,'T_out',['Route / publish'])
+d.bar(347,345,84,'T_in','Buffer / synchronize')
+d.parts.append(f'<circle cx="560" cy="345" r="42" fill="#ffffff" stroke="{INK}" stroke-width="2"/>')
+d.text(560,351,'Place',17,True)
+d.text(560,294,'Invokes bound operation',14)
+d.bar(775,345,84,'T_out','Route / publish')
 d.box(450,440,255,65,'Bound service',['Called by its canonical binding'],'business')
-d.box(20,300,175,90,'Incoming token',['Generator / prior host'],'endpoint')
+d.box(20,300,175,90,'Incoming tokens',['Generators / prior hosts'],'endpoint')
 d.box(935,300,165,90,'Outcome',['Publish to next host','or terminate locally'],'endpoint')
 d.box(390,565,350,75,'Monitor',['Collection · reconstruction · diagrams'],'observe')
 d.path('M 560 110 L 560 195','rule')
 d.text(573,138,'compile / deploy',14,anchor='start',colour=PURPLE)
-d.path('M 435 265 L 435 282 L 347 282 L 347 300','rule')
-d.path('M 685 265 L 685 282 L 775 282 L 775 300','rule')
-d.path('M 195 345 L 265 345')
-d.path('M 430 345 L 475 345')
-d.path('M 650 345 L 695 345')
-d.path('M 855 345 L 935 345')
-d.path('M 510 390 L 510 440')
-d.path('M 635 440 L 635 390')
-d.text(490,419,'named inputs',13,anchor='end')
-d.text(652,414,['result +','routing value'],13,anchor='start')
+d.path('M 435 265 L 435 282 L 347 282 L 347 302','rule')
+d.path('M 685 265 L 685 282 L 775 282 L 775 302','rule')
+for y in (323,367):
+    d.path(f'M 195 {y} L 336 {y}')
+    d.path(f'M 786 {y} L 935 {y}')
+d.many(216,345)
+d.many(910,345)
+d.path('M 358 345 L 517 345')
+d.path('M 603 345 L 764 345')
+d.path('M 545 385 L 545 440')
+d.path('M 575 440 L 575 386')
+d.text(533,419,'named inputs',13,anchor='end')
+d.text(588,410,['result +','routing value'],13,anchor='start')
 d.path('M 560 515 L 560 565','observe')
 d.text(577,545,'collector observations',14,anchor='start',colour=TEAL)
 d.text(560,673,'Solid: execution / token flow     Dashed: rule installation     Dotted: observation',15)
@@ -563,17 +576,21 @@ def glance(name, t):
     bw = 380
     assert cx['design'] + col_w / 2 < x0 - bw / 2 - 10 and x0 + bw / 2 + 10 < cx['analyse'] - col_w / 2 - 16
     rect(x0 - bw / 2, 258, bw, 146, t['card'], t['run'], rx=14, width=2)
-    text(x0, 285, 'Node  (executed by an RPSO host)', 18, bold=True)
-    for bx, label in [(x0 - 152, 'T_in'), (x0 + 76, 'T_out')]:
-        rect(bx, 300, 76, 38, t['bg'], t['muted'], rx=6)
-        text(bx + 38, 325, label, 17, bold=True)
-    out.append(f'<circle cx="{x0}" cy="319" r="28" fill="{t["bg"]}" stroke="{t["run"]}" stroke-width="2"/>')
-    text(x0, 325, 'Place', 16, bold=True)
-    for xa, xb in [(x0 - 76, x0 - 30), (x0 + 30, x0 + 74)]:
-        out.append(f'<path d="M {xa} 319 L {xb} 319" stroke="{t["ink"]}" stroke-width="1.6" marker-end="url(#g-arrow)"/>')
+    text(x0, 281, 'Node  (executed by an RPSO host)', 18, bold=True)
+    # T_in and T_out as bars, two parallel arrows with dots for any number: as in the Node diagram (rpso-node.svg).
+    for bx, label in [(x0 - 105, 'T_in'), (x0 + 105, 'T_out')]:
+        rect(bx - 7, 293, 14, 44, t['bg'], t['ink'], rx=0)
+        text(bx, 353, label, 15, bold=True)
+    out.append(f'<circle cx="{x0}" cy="315" r="25" fill="{t["bg"]}" stroke="{t["ink"]}" stroke-width="1.6"/>')
+    text(x0, 320, 'Place', 14, bold=True)
+    for xa, xb, y in [(x0 - 97, x0 - 27, 315), (x0 + 26, x0 + 96, 315)] + [
+            (xa, xb, y) for xa, xb in [(x0 - 178, x0 - 114), (x0 + 113, x0 + 177)] for y in (302, 328)]:
+        out.append(f'<path d="M {xa} {y} L {xb} {y}" stroke="{t["ink"]}" stroke-width="1.6" marker-end="url(#g-arrow)"/>')
+    for x in (x0 - 150, x0 + 141):
+        out.extend(f'<circle cx="{x}" cy="{y}" r="1.6" fill="{t["ink"]}"/>' for y in (309.5, 315, 320.5))
     for i, s in enumerate(['any Node on any host · no central engine', 'tokens travel directly from host to host']):
         assert width_of(s, 16, True) < bw - 20, s
-        text(x0, 368 + i * 22, s, 16, t['run'], bold=True)
+        text(x0, 374 + i * 20, s, 16, t['run'], bold=True)
     chips = [['BPMN-style control', 'Versions & priority'], ['Changes on the fly', 'Everything a process']]
     for r, row in enumerate(chips):
         ws = [width_of(c, 16) + 26 for c in row]
@@ -644,23 +661,21 @@ def first_use(name, t):
     rect(200, 84, 410, 182, t['bg'], t['run'], rx=14, width=2)
     text(222, 110, 'Logical Node', 15, t['run'], bold=True, anchor='start')
     text(405, 252, 'executed by a generic RPSO orchestration host', 12, t['muted'])
-    for bx, label in [(222, 'T_in'), (518, 'T_out')]:
-        rect(bx, 158, 70, 36, t['card'], t['muted'], rx=6)
-        text(bx + 35, 181, label, 15, bold=True)
-    out.append(f'<circle cx="405" cy="176" r="40" fill="{t["card"]}" stroke="{t["run"]}" stroke-width="2"/>')
+    for bx, label in [(257, 'T_in'), (553, 'T_out')]:
+        rect(bx - 9, 142, 18, 68, t['card'], t['ink'], rx=0)
+        text(bx, 229, label, 15, bold=True)
+    out.append(f'<circle cx="405" cy="176" r="40" fill="{t["card"]}" stroke="{t["ink"]}" stroke-width="1.6"/>')
     text(405, 172, 'Payment', 14, bold=True)
     text(405, 190, 'Place', 13, t['muted'])
-    arrow('M 160 176 L 220 176', t['ink'], 'ink')
-    arrow('M 292 176 L 363 176', t['ink'], 'ink')
-    arrow('M 447 176 L 516 176', t['ink'], 'ink')
+    arrow('M 160 176 L 246 176', t['ink'], 'ink')
+    arrow('M 267 176 L 363 176', t['ink'], 'ink')
+    arrow('M 447 176 L 542 176', t['ink'], 'ink')
     # Outcomes, routed on the service's answer.
-    for y, label in [(106, 'Paid'), (216, 'Declined')]:
-        rect(712, y, 112, 40, t['bg'], t['muted'], rx=8)
-        text(768, y + 25, label, 14, bold=True)
-    arrow('M 588 166 L 612 166 L 642 126 L 710 126', t['ink'], 'ink')
-    arrow('M 588 186 L 612 186 L 642 236 L 710 236', t['ink'], 'ink')
-    text(648, 118, 'paid', 12, t['muted'], anchor='start')
-    text(648, 228, 'declined', 12, t['muted'], anchor='start')
+    for y, label, route in [(154, 'Paid', 'paid'), (198, 'Declined', 'declined')]:
+        rect(712, y - 17, 112, 34, t['bg'], t['muted'], rx=8)
+        text(768, y + 5, label, 14, bold=True)
+        arrow(f'M 563 {y} L 710 {y}', t['ink'], 'ink')
+        text(660, y - 7, route, 12, t['muted'])
 
     # The existing service, outside RPSO: the Place calls it over REST.
     rect(900, 132, 270, 88, t['card'], t['services'], rx=12, width=2)

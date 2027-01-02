@@ -20,6 +20,10 @@ content, not generated raster artwork.
 | `petrinet-fork-join.svg` | Boolean-returning functionality at every P1–P4 place; T_out_P1 forks on true or terminates on false. P2/P3 forward either result to the input join before P4. The join requires both arrivals, irrespective of their Boolean values. All fifteen JSON nodes/arcs are retained and checked during generation. Source: `btsn.common/ProcessDefinitionFolder/petrinet/Workflow/P1_P2_P3_P4_Fork_Join_Workflow.json`. |
 | `petrinet-double-join.svg` | Explicit P1–P6 transition–place–transition units: circular places, transition bars, three-way fork at T_out_P1, input joins at T_in_P4/T_in_P6, and terminal transitions. JSON node/arc identities are retained in the SVG; generation checks every configured arc. Source: `btsn.common/ProcessDefinitionFolder/petrinet/Workflow/P1_to_P6_Double_Join_Workflow.json`. |
 
+**Drawing a Node.** One way everywhere, as in `rpso-node.svg`: T_in and T_out are upright bars, the Place is a circle,
+and arrows run level. Two parallel arrows with dots between them mean any number of inputs or outputs. A diagram of a
+particular process draws its actual arcs instead, without dots.
+
 Business process diagrams abbreviate each activity's local T_in → P → T_out
 roles. The Petri-net diagrams expand the local units: each has a circular place
 between input/output transition bars. Solid local arcs connect unlike node
@@ -43,7 +47,7 @@ host process; separate packaging does not imply a separate network service.
 Monitor's arrow represents collected observations, not a mandatory business hop
 or a claim that every runtime event is streamed directly to Monitor.
 
-To regenerate all nine SVGs after editing their standard-library Python source:
+To regenerate the SVGs after editing their standard-library Python source:
 
 ```sh
 python3 images/generate_diagrams.py

@@ -12,24 +12,24 @@
 <rect x="200" y="84" width="410" height="182" rx="14" fill="#ffffff" stroke="#7350a2" stroke-width="2"/>
 <text x="222" y="110" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="start" fill="#7350a2">Logical Node</text>
 <text x="405" y="252" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#3e4759">executed by a generic RPSO orchestration host</text>
-<rect x="222" y="158" width="70" height="36" rx="6" fill="#faf8f4" stroke="#3e4759" stroke-width="1.5"/>
-<text x="257" y="181" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">T_in</text>
-<rect x="518" y="158" width="70" height="36" rx="6" fill="#faf8f4" stroke="#3e4759" stroke-width="1.5"/>
-<text x="553" y="181" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">T_out</text>
-<circle cx="405" cy="176" r="40" fill="#faf8f4" stroke="#7350a2" stroke-width="2"/>
+<rect x="248" y="142" width="18" height="68" rx="0" fill="#faf8f4" stroke="#182238" stroke-width="1.5"/>
+<text x="257" y="229" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">T_in</text>
+<rect x="544" y="142" width="18" height="68" rx="0" fill="#faf8f4" stroke="#182238" stroke-width="1.5"/>
+<text x="553" y="229" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">T_out</text>
+<circle cx="405" cy="176" r="40" fill="#faf8f4" stroke="#182238" stroke-width="1.6"/>
 <text x="405" y="172" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#182238">Payment</text>
 <text x="405" y="190" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" text-anchor="middle" fill="#3e4759">Place</text>
-<path d="M 160 176 L 220 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
-<path d="M 292 176 L 363 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
-<path d="M 447 176 L 516 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
-<rect x="712" y="106" width="112" height="40" rx="8" fill="#ffffff" stroke="#3e4759" stroke-width="1.5"/>
-<text x="768" y="131" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#182238">Paid</text>
-<rect x="712" y="216" width="112" height="40" rx="8" fill="#ffffff" stroke="#3e4759" stroke-width="1.5"/>
-<text x="768" y="241" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#182238">Declined</text>
-<path d="M 588 166 L 612 166 L 642 126 L 710 126" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
-<path d="M 588 186 L 612 186 L 642 236 L 710 236" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
-<text x="648" y="118" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#3e4759">paid</text>
-<text x="648" y="228" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#3e4759">declined</text>
+<path d="M 160 176 L 246 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
+<path d="M 267 176 L 363 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
+<path d="M 447 176 L 542 176" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
+<rect x="712" y="137" width="112" height="34" rx="8" fill="#ffffff" stroke="#3e4759" stroke-width="1.5"/>
+<text x="768" y="159" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#182238">Paid</text>
+<path d="M 563 154 L 710 154" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
+<text x="660" y="147" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#3e4759">paid</text>
+<rect x="712" y="181" width="112" height="34" rx="8" fill="#ffffff" stroke="#3e4759" stroke-width="1.5"/>
+<text x="768" y="203" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#182238">Declined</text>
+<path d="M 563 198 L 710 198" fill="none" stroke="#182238" stroke-width="2" marker-end="url(#f-ink)"/>
+<text x="660" y="191" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" text-anchor="middle" fill="#3e4759">declined</text>
 <rect x="900" y="132" width="270" height="88" rx="12" fill="#faf8f4" stroke="#24598e" stroke-width="2"/>
 <text x="1035" y="166" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">Existing remote</text>
 <text x="1035" y="186" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" text-anchor="middle" fill="#182238">Payment Service</text>
