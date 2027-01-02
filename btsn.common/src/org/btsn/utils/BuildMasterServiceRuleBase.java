@@ -477,7 +477,7 @@ public class BuildMasterServiceRuleBase {
         
         // Add version fact
         masterContent.append("<!-- Version -->\n");
-        masterContent.append("<Data><Atom><Rel>Version</Rel><Ind>").append(version).append("</Ind></Atom></Data>\n\n");
+        masterContent.append(BuildRuleBase.versionFact(version)).append("\n\n");
         
         // Track which files we've added
         Set<String> addedFiles = new HashSet<>();

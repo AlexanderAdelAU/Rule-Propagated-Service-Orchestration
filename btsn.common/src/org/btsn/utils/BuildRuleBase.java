@@ -93,6 +93,11 @@ public class BuildRuleBase {
 		return new File("../");
 	}
 
+	/** The version a rule base belongs to, as a fact the rule engine reads: it skips one wrapped in a Data element. */
+	public static String versionFact(String version) {
+		return "<Atom><Rel>Version</Rel><Ind>" + version + "</Ind></Atom>";
+	}
+
 	static public boolean buildOperationRuleBase(String serviceName, String operationName, String lbuildVersion)
 			throws java.io.IOException {
 		return buildOperationRuleBase(serviceName, serviceName, operationName, lbuildVersion);
@@ -164,7 +169,7 @@ public class BuildRuleBase {
 
 		// Include version number
 		pw.println("<!-- Version On -->");
-		pw.println("<Data><Atom><Rel>Version</Rel><Ind>" + buildVersion + "</Ind></Atom></Data>");
+		pw.println(versionFact(buildVersion));
 		
 		// Process all discovered rule files
 		for (File ruleFile : allRuleFiles) {
@@ -480,7 +485,7 @@ public class BuildRuleBase {
 		pw.println("<Rulebase mapClosure=\"universal\">");
 
 		pw.println("<!-- Version No -->");
-		pw.println("<Data><Atom><Rel>Version</Rel><Ind>" + buildVersion + "</Ind></Atom></Data>");
+		pw.println(versionFact(buildVersion));
 		
 		// Process all discovered rule files
 		for (File ruleFile : allRuleFiles) {

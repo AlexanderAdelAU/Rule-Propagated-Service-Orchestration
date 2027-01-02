@@ -690,10 +690,6 @@ class ServiceThread implements Runnable {
 	        return;
 	    }
 	    logger.debug("Using RuleBaseVersion: " + ruleBaseVersion);
-	    if (isEmulatedReturn() && !VersionConstants.getVersionFromSequenceId(phaseSequenceID).equals(ruleBaseVersion)) {
-	        emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; invalid token version");
-	        return;
-	    }
 
 	    String payloadAttributeName = attrMap.get("attributeName");
 	    String payloadAttributeValue = attrMap.get("attributeValue");
@@ -710,6 +706,13 @@ class ServiceThread implements Runnable {
 
 	    logger.debug("FILTER: Event for " + serviceName + "." + operationName + 
 	                " accepted by " + this.myServiceName + " thread");
+
+	    // Version isolation: a token's number and the version written on it are set together, and agree.
+	    String owner = VersionConstants.getVersionFromSequenceId(phaseSequenceID);
+	    if (!owner.equals(ruleBaseVersion)) {
+	        refuseVersion("token of " + owner + " asks for the rules of " + ruleBaseVersion);
+	        return;
+	    }
 	    
 	    jsonAttributes.put(payloadAttributeName, payloadAttributeValue);
 
@@ -721,6 +724,10 @@ class ServiceThread implements Runnable {
 	            logger.error("Rule base for " + operationName + " " + ruleBaseVersion + " is missing or empty: " + ruleBaseLocation);
 	            return;
 	        }
+	            if (!appliedVersion.isEmpty() && !appliedVersion.equals(ruleBaseVersion)) {
+	                refuseVersion("token of " + ruleBaseVersion + " was given the rules of " + appliedVersion);
+	                return;
+	            }
 	            // The rule base is parsed once per version (useRuleBase); these per-token facts are read each time.
 	            getThisNodeType();
 	            getThisServiceOperationParameters(serviceName, operationName);
@@ -1832,6 +1839,33 @@ class ServiceThread implements Runnable {
 		}
 	}
 
+	/** The version the rules in use say they belong to ("" when they name none), read from the rules, not from the token. */
+	private String appliedVersion = "";
+
+	private void readAppliedVersion() {
+		java.util.TreeSet<String> named = new java.util.TreeSet<>();
+		oojdrew.issueRuleMLQuery("<Query><Atom><Rel>Version</Rel><Var>version</Var></Atom></Query>");
+		while (oojdrew.rowsReturned > 0) {
+			for (int i = 0; i < oojdrew.rowsReturned; i++)
+				if ("?version".equals(String.valueOf(oojdrew.rowData[i][0]))) named.add(String.valueOf(oojdrew.rowData[i][1]));
+			if (!oojdrew.hasNext) break;
+			oojdrew.nextSolution();
+		}
+		appliedVersion = String.join("+", named);
+		PetriNetInstrumentationHelper.rulesApplied(appliedVersion);
+	}
+
+	/** Stop a token that would be handled by another version's rules, and record it as failed here with the reason. */
+	private void refuseVersion(String reason) {
+		logger.error("VERSION ISOLATION: token " + phaseSequenceID + " refused at " + myServiceName + "." + myOperationName + ": " + reason);
+		if (isEmulatedReturn())
+			emulatedDisposition = EventReactor.BufferDisposition.dropped(emulatedFailurePrefix + "; " + VERSION_ISOLATION + reason);
+		else
+			instrumentTokenFailed(phaseSequenceID, myServiceName, VERSION_ISOLATION + reason);
+	}
+
+	static final String VERSION_ISOLATION = "version isolation: ";
+
 	private String ruleBaseLocation(String version) {
 		return basePath + "/RuleFolder." + version + "/" + operationName + "/Service.ruleml";
 	}
@@ -1847,6 +1881,7 @@ class ServiceThread implements Runnable {
 		ParsedRuleBase parsed = ruleBases.get(version);
 		if (parsed != null && parsed.modified == modified && parsed.length == length) {
 			oojdrew = parsed.engine;
+			readAppliedVersion();
 			return true;
 		}
 		OOjdrewAPI engine = newRuleEngine();
@@ -1857,6 +1892,7 @@ class ServiceThread implements Runnable {
 		engine.parseKnowledgeBase(knowledgeBase, false);
 		ruleBases.put(version, new ParsedRuleBase(engine, modified, length));
 		oojdrew = engine;
+		readAppliedVersion();
 		logger.info("RULES: parsed " + operationName + " " + version + " (" + knowledgeBase.length() + " chars)");
 		return true;
 	}
